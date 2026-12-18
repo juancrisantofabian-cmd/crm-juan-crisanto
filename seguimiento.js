@@ -158,6 +158,7 @@ function tareasDeHoy(clientes) {
       desarrollo: c.seg.desarrollo, notas: c.seg.notas, cita: c.seg.cita,
       credito: c.seg.credito || '', monto: c.seg.monto || '', estatus_credito: c.seg.estatus_credito || '', faltan: faltan(c),
       anuncio: (c.referral && (c.referral.headline || c.referral.body)) || '',
+      no_leido: (() => { const u = ultimo(c, 'cliente'); return !!u && ms(u.at) > ms(c.seg.visto_at); })(),
     };
     const pend = pendienteDeContestar(c);
     if (pend) {
@@ -414,8 +415,26 @@ module.exports = function montar(app, auth, store) {
     res.json(resumenCliente(c));
   });
 
+  // Leído: lo marca "Abrir chat" o "Ya le contesté". Si el cliente vuelve a escribir, vuelve a salir como no leído.
+  app.post('/api/seguimiento/visto-todos', auth, async (req, res) => {
+    let n = 0;
+    for (const c of await todos()) {
+      if (!c.seg) continue;
+      const u = ultimo(c, 'cliente');
+      if (u && ms(u.at) > ms(c.seg.visto_at)) { c.seg.visto_at = new Date().toISOString(); await store.save(c); n++; }
+    }
+    res.json({ marcados: n });
+  });
+  app.post('/api/seguimiento/:phone/visto', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    c.seg.visto_at = new Date().toISOString();
+    await store.save(c);
+    res.json({ ok: true });
+  });
+
   app.post('/api/seguimiento/:phone/contestado', auth, async (req, res) => {
     const c = await uno(req, res); if (!c) return;
+    c.seg.visto_at = new Date().toISOString();
     c.seg.contestado_at = new Date().toISOString();
     if (c.seg.etapa === 'nuevo' && !c.seg.hechos['nuevo:saludo']) c.seg.hechos['nuevo:saludo'] = c.seg.contestado_at;
     await store.save(c);
