@@ -137,7 +137,9 @@ function bloqueMas(x) {
     <div class="row">
       <button class="btn s" data-et="contactado">📨 Contactado</button>
       <button class="btn s" data-et="cita">📅 Con cita</button>
+      <button class="btn s" data-et="analizando">🔍 Analizando propuesta</button>
       <button class="btn s" data-et="negociacion">🤝 Negociación</button>
+      <button class="btn s" data-et="a_futuro">⏭️ A futuro</button>
       <button class="btn s" data-et="visito">🏠 Ya visitó</button>
       <button class="btn s" data-et="apartado">✍️ Apartó</button>
       <button class="btn s" data-et="cerrado">🔑 Vendido</button>
@@ -269,7 +271,7 @@ function conectarTarjeta(card, x) {
 }
 
 // ---------------- CLIENTES ----------------
-const ORDEN_ETAPAS = ['nuevo', 'contactado', 'cita', 'negociacion', 'visito', 'apartado', 'credito_no_liberado', 'monto_bajo', 'no_califica', 'nutricion', 'cerrado', 'perdido'];
+const ORDEN_ETAPAS = ['nuevo', 'contactado', 'cita', 'analizando', 'negociacion', 'visito', 'apartado', 'credito_no_liberado', 'monto_bajo', 'a_futuro', 'no_califica', 'nutricion', 'cerrado', 'perdido'];
 const etapasOrdenadas = () => [...ORDEN_ETAPAS.filter((k) => CONF.etapas[k]), ...Object.keys(CONF.etapas).filter((k) => !ORDEN_ETAPAS.includes(k))];
 
 async function cargarClientes() {

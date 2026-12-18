@@ -242,7 +242,7 @@ module.exports = function montar(app, auth, store) {
       const g = grupos[k] || (grupos[k] = { ad_id: r.ad_id, anuncio: r.headline || r.body || ('Anuncio ' + (r.ad_id || '')), leads: 0, conversaron: 0, con_cita: 0, cerrados: 0, ultimo: '' });
       g.leads++;
       if ((c.historial || []).filter((h) => h.rol === 'cliente').length >= 2) g.conversaron++;
-      if (['cita', 'visito', 'negociacion', 'apartado', 'cerrado'].includes(c.seg.etapa)) g.con_cita++;
+      if (['cita', 'analizando', 'visito', 'negociacion', 'apartado', 'cerrado'].includes(c.seg.etapa)) g.con_cita++;
       if (c.seg.etapa === 'cerrado') g.cerrados++;
       if (!g.ultimo || ms(c.created_at) > ms(g.ultimo)) g.ultimo = c.created_at;
     }

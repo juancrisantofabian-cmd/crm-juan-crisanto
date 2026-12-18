@@ -41,7 +41,9 @@ function ctx(c) {
 const ETAPAS = {
   nuevo: { nombre: 'Nuevo', color: '#2563eb', orden: 3 },
   contactado: { nombre: 'Contactado', color: '#0ea5e9', orden: 3 },
+  analizando: { nombre: 'Analizando propuesta', color: '#d946ef', orden: 1 },
   negociacion: { nombre: 'Negociación', color: '#f59e0b', orden: 0 },
+  a_futuro: { nombre: 'A futuro', color: '#65a30d', orden: 6 },
   cita: { nombre: 'Cita agendada', color: '#9333ea', orden: 1 },
   visito: { nombre: 'Ya visitó', color: '#ea580c', orden: 0 },
   apartado: { nombre: 'Apartó', color: '#16a34a', orden: 0 },
@@ -140,6 +142,53 @@ const PASOS = {
       texto: (x) => `${x.hola}, ¿seguimos con tu opción ${x.en} o lo dejamos para más adelante? Dime con confianza y lo acomodo 🙂`,
     },
     { id: 'a_mensual_n', dia: 31, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'Ya completó los seguimientos de 3, 5, 7, 15 y 30 días: un mensaje al mes.' },
+  ],
+
+  analizando: [
+    {
+      id: 'seg3', dia: 3, tipo: 'mensaje', titulo: 'Seguimiento día 3: ¿pudo revisar la propuesta?',
+      tip: 'Ya le mandaste la corrida o propuesta. Pregunta qué le pareció y ofrece resolver dudas.',
+      texto: (x) => `${x.hola}, ¿pudiste revisar la propuesta que te mandé de ${x.lugar}? ¿Qué te pareció? Si algo no te queda claro, te lo explico en una llamada de 5 minutos.`,
+    },
+    {
+      id: 'seg5', dia: 5, tipo: 'llamada', titulo: 'Seguimiento día 5: llámale',
+      texto: (x) => `Guion: "${x.hola}, soy Juan Crisanto. ¿Qué tal la propuesta? ¿Hay algo del precio, la mensualidad o los trámites que te haga dudar?"`,
+    },
+    {
+      id: 'seg7', dia: 7, tipo: 'mensaje', titulo: 'Seguimiento día 7: invitar a visitar o apartar',
+      tip: 'Pon el monto real de apartado.',
+      texto: (x) => `${x.hola}, para que termines de decidir lo mejor es verlo en persona: ¿te agendo visita en ${x.lugar}? Y si ya lo tienes claro, lo puedes apartar con [monto de apartado] pesos.`,
+    },
+    {
+      id: 'seg15', dia: 15, tipo: 'mensaje', titulo: 'Seguimiento día 15: promoción vigente', tip: 'Solo con una promoción real.',
+      texto: (x) => `${x.hola}, este mes [promoción vigente] ${x.en}. ¿Actualizo tu propuesta con eso?`,
+    },
+    {
+      id: 'seg30', dia: 30, tipo: 'mensaje', titulo: 'Seguimiento día 30: cierre de ciclo',
+      texto: (x) => `${x.hola}, ¿seguimos con tu propuesta ${x.en} o lo dejamos para más adelante? Dime con confianza y lo acomodo 🙂`,
+    },
+    { id: 'a_mensual_a', dia: 31, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'Un mes sin decidir: un mensaje al mes.' },
+  ],
+
+  a_futuro: [
+    {
+      id: 'f30', dia: 30, tipo: 'mensaje', titulo: 'A 1 mes: ¿cómo va su plan?',
+      tip: 'Dijo que compra más adelante. Anota en Notas cuándo piensa comprar.',
+      texto: (x) => `${x.hola} 👋 ¿cómo vas con tus planes de comprar tu ${x.tipo}? Si ya cambió algo (monto, trabajo o fecha), dime y lo vemos ${x.en}.`,
+    },
+    {
+      id: 'f90', dia: 90, tipo: 'mensaje', titulo: 'A 3 meses: novedades',
+      texto: (x) => `${x.hola}, hay novedades ${x.en}: [novedad]. ¿Te mando la información actualizada para cuando estés listo?`,
+    },
+    {
+      id: 'f180', dia: 180, tipo: 'llamada', titulo: 'A 6 meses: llámale',
+      texto: (x) => `Guion: "${x.hola}, soy Juan Crisanto. Hace unos meses platicamos de tu ${x.tipo}. ¿Cómo vas con tus planes? ¿Ya es buen momento para revisar tu monto?"`,
+    },
+    {
+      id: 'f270', dia: 270, tipo: 'mensaje', titulo: 'A 9 meses: ¿ya es momento?',
+      texto: (x) => `${x.hola} 👋 ¿ya es buen momento para retomar lo de tu ${x.tipo}? Te hago el cálculo actualizado sin compromiso.`,
+    },
+    { id: 'f365', dia: 365, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'Un año: pasa a un mensaje al mes.' },
   ],
 
   cita: [
