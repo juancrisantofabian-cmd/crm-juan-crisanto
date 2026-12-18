@@ -57,6 +57,13 @@
   .li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
   .small { font-size: 12px; color: var(--mu); }
   .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--td); color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px; z-index: 9; display: none; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .tile { border: 1px solid var(--ln); border-left: 6px solid var(--c, #94a3b8); background: #fff; border-radius: 10px; padding: 5px 10px; text-align: left; font-size: 12px; color: var(--tx); }
+  .tile b { display: inline; font-size: 17px; margin-right: 6px; }
+  .tile.on { background: var(--c, #0b3b40); color: #fff; border-color: var(--c, #0b3b40); }
+  .tile.cero { opacity: .45; }
+  .tile.todos { grid-column: 1 / -1; }
+  .stat { cursor: pointer; }
   .stats { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 10px; }
   .stat { background: #fff; border-radius: 10px; padding: 8px 10px; min-width: 84px; font-size: 12px; color: var(--mu); }
   .stat b { display: block; font-size: 18px; color: var(--tx); }
@@ -172,6 +179,11 @@ async function cargarHoy() {
   pintarHoy();
 }
 
+// Tocar una etapa arriba te lleva a Clientes viendo solo esa etapa
+function conectarStats() {
+  document.querySelectorAll('[data-ir]').forEach((el) => el.onclick = () => { filtro = el.dataset.ir; ir('clientes'); });
+}
+
 function pintarHoy() {
   const t = DATA.tareas;
   const total = t.length + hechosHoy;
@@ -180,12 +192,14 @@ function pintarHoy() {
   $('#sub').textContent = t.length ? `${t.length} pendiente${t.length === 1 ? '' : 's'} · ${DATA.total} clientes en total` : `Todo al día · ${DATA.total} clientes en total`;
   $('#prog').style.width = total ? (100 * hechosHoy / total) + '%' : '100%';
   const pe = DATA.por_etapa || {};
-  const stats = ['nuevo', 'cita', 'visito', 'apartado', 'cerrado'].map((k) => `<div class="stat"><b>${pe[k] || 0}</b>${esc((CONF.etapas[k] || {}).nombre || k)}</div>`).join('');
+  const stats = etapasOrdenadas().filter((k) => pe[k]).map((k) => `<div class="stat" data-ir="${k}" style="border-left:4px solid ${CONF.etapas[k].color}"><b>${pe[k]}</b>${esc(CONF.etapas[k].nombre)}</div>`).join('');
   if (!t.length) {
     $('#main').innerHTML = `<div class="stats">${stats}</div><div class="empty"><b>🎉</b>No tienes pendientes por hoy.<br>Si te llegó un cliente por otro lado, dalo de alta en ➕ Nuevo.</div>`;
+    conectarStats();
     return;
   }
   $('#main').innerHTML = `<div class="stats">${stats}</div>` + t.map((x, i) => tarjeta(x, i)).join('');
+  conectarStats();
   t.forEach((x, i) => conectarTarjeta($('#t' + i), x));
 }
 
@@ -255,6 +269,9 @@ function conectarTarjeta(card, x) {
 }
 
 // ---------------- CLIENTES ----------------
+const ORDEN_ETAPAS = ['nuevo', 'contactado', 'cita', 'negociacion', 'visito', 'apartado', 'credito_no_liberado', 'monto_bajo', 'no_califica', 'nutricion', 'cerrado', 'perdido'];
+const etapasOrdenadas = () => [...ORDEN_ETAPAS.filter((k) => CONF.etapas[k]), ...Object.keys(CONF.etapas).filter((k) => !ORDEN_ETAPAS.includes(k))];
+
 async function cargarClientes() {
   CLIENTES = await api('/api/seguimiento/clientes');
   pintarClientes();
@@ -266,9 +283,11 @@ function pintarClientes() {
   $('#h1').textContent = 'Clientes';
   $('#sub').textContent = CLIENTES.length + ' en total';
   $('#prog').style.width = '0';
-  const fs = ['todos', ...Object.keys(CONF.etapas)].map((k) => `<button data-f="${k}" class="${filtro === k ? 'on' : ''}">${k === 'todos' ? 'Todos' : esc(CONF.etapas[k].nombre)} ${k === 'todos' ? CLIENTES.length : (cuenta[k] || 0)}</button>`).join('');
-  $('#main').innerHTML = `<input id="q" placeholder="Buscar nombre o teléfono" style="margin-bottom:8px"><div class="filters">${fs}</div><div id="lista"></div>`;
-  document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filtro = b.dataset.f; pintarClientes(); });
+  const tile = (k, nombre, n, color) => `<button data-f="${k}" class="tile ${k === 'todos' ? 'todos' : ''} ${filtro === k ? 'on' : ''} ${n ? '' : 'cero'}" style="--c:${color}"><b>${n}</b>${esc(nombre)}</button>`;
+  const fs = tile('todos', 'Todos los clientes', CLIENTES.length, '#0b3b40') + etapasOrdenadas().map((k) => tile(k, CONF.etapas[k].nombre, cuenta[k] || 0, CONF.etapas[k].color)).join('');
+  if (filtro !== 'todos' && CONF.etapas[filtro]) { $('#h1').textContent = CONF.etapas[filtro].nombre; $('#sub').textContent = (cuenta[filtro] || 0) + ' cliente' + ((cuenta[filtro] || 0) === 1 ? '' : 's') + ' en esta etapa'; }
+  $('#main').innerHTML = `<div class="tiles">${fs}</div><input id="q" placeholder="Buscar nombre o teléfono" style="margin-bottom:8px"><div id="lista"></div>`;
+  document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filtro = b.dataset.f; pintarClientes(); window.scrollTo(0, 0); });
   $('#q').oninput = lista;
   lista();
 }
