@@ -231,6 +231,9 @@ app.post('/api/bot/:phone', auth, async (req, res) => {
   res.json({ phone: c.phone, bot_activo: c.bot_activo });
 });
 
+// ---------- sistema de seguimiento (panel /hoy) ----------
+require('./seguimiento')(app, auth, store);
+
 // ---------- seguimientos y recordatorios ----------
 async function revisar() {
   if (!BOT_ON()) return { omitido: 'bot apagado' };

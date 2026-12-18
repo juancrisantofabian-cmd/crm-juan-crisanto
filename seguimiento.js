@@ -1,0 +1,294 @@
+// seguimiento.js — sistema de seguimiento: cada cliente tiene una etapa y una secuencia de pasos por día.
+// Cada mañana el panel /hoy te dice a quién escribirle, qué mandarle y te deja el mensaje listo.
+// Funciona aunque el bot esté apagado: tú mandas desde tu WhatsApp con un toque.
+//
+// Rutas (todas con la clave del CRM en el header x-api-key o ?key=):
+//   GET  /hoy                                el panel (página)
+//   GET  /api/seguimiento/hoy                tareas de hoy
+//   GET  /api/seguimiento/clientes           todos los clientes con su etapa y siguiente paso
+//   POST /api/seguimiento/nuevo              alta manual {nombre, telefono, desarrollo, credito, fuente}
+//   POST /api/seguimiento/:phone/hecho       {paso}  marca un paso como hecho
+//   POST /api/seguimiento/:phone/deshacer    {paso}
+//   POST /api/seguimiento/:phone/etapa       {etapa, cita?}  cambia de etapa (cita: "2026-12-20T11:00")
+//   POST /api/seguimiento/:phone/contestado  ya le contestaste
+//   POST /api/seguimiento/:phone/datos       {nombre, desarrollo, credito, monto, notas}
+//   POST /api/seguimiento/:phone/promo       {texto}  registra que le mandaste una promoción
+
+const path = require('path');
+const { ETAPAS, PASOS, DESARROLLOS, ctx } = require('./secuencias');
+
+const DIA = 24 * 3600 * 1000;
+const TZ = 'America/Cancun';
+
+const fechaDe = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: TZ }); // YYYY-MM-DD
+const hoy = () => fechaDe(new Date());
+function sumarDias(ymd, n) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+function diasEntre(a, b) {
+  const p = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((p(b) - p(a)) / DIA);
+}
+const ms = (iso) => (iso ? new Date(iso).getTime() : 0);
+
+function normalizarTel(t) {
+  let d = String(t || '').replace(/\D/g, '');
+  if (d.length === 10) d = '521' + d;
+  else if (d.length === 12 && d.startsWith('52')) d = '521' + d.slice(2);
+  return d;
+}
+
+function adivinarDesarrollo(c) {
+  const txt = [c.anuncio, c.perfil && c.perfil.desarrollo, c.perfil && c.perfil.objetivo]
+    .concat((c.historial || []).slice(0, 3).map((h) => h.texto)).join(' ').toLowerCase();
+  if (/zazil|\bara\b/.test(txt)) return 'Paseos de Zazil';
+  if (/lavanda/.test(txt)) return 'Privada Lavandas';
+  if (/izamal|ceiba/.test(txt)) return 'Izamal';
+  if (/lagoon/.test(txt)) return 'Dream Lagoons';
+  if (/renta/.test(txt)) return 'Renta';
+  return '';
+}
+
+function hash(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); }
+
+// Le pone el seguimiento a un cliente que todavía no lo tiene.
+function asegurar(c) {
+  if (c.seg) return false;
+  const creado = c.created_at || new Date().toISOString();
+  let etapa = 'nuevo';
+  let desde = creado;
+  let cita = null;
+  if (c.etapa === 'cita_agendada' && c.cita && c.cita.fecha) {
+    etapa = 'cita';
+    cita = new Date(c.cita.fecha.length === 16 ? c.cita.fecha + ':00-05:00' : c.cita.fecha).toISOString();
+  } else if (c.etapa === 'no_interesado') {
+    etapa = 'perdido';
+  } else if (Date.now() - ms(creado) > 15 * DIA) {
+    // Clientes viejos: van a la lista mensual, repartidos en los próximos 14 días para no saturarte.
+    etapa = 'nutricion';
+    desde = new Date(Date.now() - (30 - 1 - (hash(c.phone) % 14)) * DIA).toISOString();
+  }
+  c.seg = {
+    etapa, desde, cita,
+    hechos: {},
+    nombre: '',
+    desarrollo: adivinarDesarrollo(c),
+    credito: '', monto: '', notas: '',
+    contestado_at: null,
+    promos: [],
+    cambios: [{ etapa, at: new Date().toISOString() }],
+  };
+  return true;
+}
+
+// Siguiente paso pendiente de un cliente (o null si no le toca nada nunca más en esta etapa).
+function siguientePaso(c) {
+  const s = c.seg;
+  const pasos = PASOS[s.etapa] || [];
+  for (const p of pasos) {
+    if (s.hechos[s.etapa + ':' + p.id]) continue;
+    // Si ya le escribiste tú desde el celular, el primer contacto ya está hecho.
+    if (s.etapa === 'nuevo' && p.id === 'saludo' && (c.historial || []).some((h) => h.rol === 'asesor' && ms(h.at) >= ms(s.desde) - 60000)) continue;
+    let base;
+    if (s.etapa === 'cita') {
+      if (!s.cita) return null;
+      base = fechaDe(s.cita);
+    } else {
+      base = fechaDe(s.desde);
+    }
+    const vence = sumarDias(base, p.dia);
+    return { paso: p, vence };
+  }
+  return null;
+}
+
+function ultimo(c, rol) {
+  const h = (c.historial || []).filter((x) => x.rol === rol);
+  return h.length ? h[h.length - 1] : null;
+}
+
+// ¿El cliente te escribió y nadie le ha contestado?
+function pendienteDeContestar(c) {
+  const cli = ultimo(c, 'cliente');
+  if (!cli) return null;
+  if (c.bot_activo && process.env.BOT_ACTIVO === 'true') return null; // lo está atendiendo el bot
+  const t = ms(cli.at);
+  const respuesta = Math.max(ms((ultimo(c, 'asesor') || {}).at), ms((ultimo(c, 'bot') || {}).at), ms(c.seg.contestado_at));
+  if (respuesta >= t) return null;
+  if (Date.now() - t > 7 * DIA) return null; // ya se enfrió: lo cubre la secuencia
+  return cli;
+}
+
+function nombreDe(c) {
+  return (c.seg && c.seg.nombre) || (c.perfil && c.perfil.nombre) || c.name || '';
+}
+
+function pasoPublico(c, p) {
+  return {
+    id: p.id, titulo: p.titulo, tipo: p.tipo, tip: p.tip || '', adjunto: p.adjunto || '',
+    destino: p.destino || '', texto: p.texto ? p.texto(ctx(c)) : '',
+  };
+}
+
+function tareasDeHoy(clientes) {
+  const h = hoy();
+  const ahora = Date.now();
+  const tareas = [];
+  for (const c of clientes) {
+    if (!c.seg) continue;
+    const base = {
+      phone: c.phone, nombre: nombreDe(c), etapa: c.seg.etapa,
+      etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
+      desarrollo: c.seg.desarrollo, notas: c.seg.notas, cita: c.seg.cita,
+    };
+    const pend = pendienteDeContestar(c);
+    if (pend) {
+      tareas.push({ ...base, kind: 'contestar', mensaje_cliente: pend.texto, at: pend.at, prioridad: -1, atraso: 0 });
+      continue; // la conversación está viva: primero contéstale, la secuencia espera
+    }
+    // Si el cliente escribió en las últimas 24 h, la plática está viva: no le mandes secuencia encima.
+    const cli = ultimo(c, 'cliente');
+    if (cli && ahora - ms(cli.at) < DIA && c.seg.etapa !== 'cita') continue;
+
+    const sig = siguientePaso(c);
+    if (!sig || sig.vence > h) continue;
+    if (sig.paso.despues && c.seg.cita && ahora < ms(c.seg.cita)) continue; // todavía no es la hora de la cita
+    tareas.push({
+      ...base, kind: 'paso', paso: pasoPublico(c, sig.paso), vence: sig.vence,
+      atraso: diasEntre(sig.vence, h), prioridad: (ETAPAS[c.seg.etapa] || {}).orden ?? 5,
+    });
+  }
+  tareas.sort((a, b) => a.prioridad - b.prioridad || b.atraso - a.atraso || ms(a.at) - ms(b.at));
+  return tareas;
+}
+
+function resumenCliente(c) {
+  const sig = siguientePaso(c);
+  const ult = (c.historial || [])[(c.historial || []).length - 1];
+  return {
+    phone: c.phone, nombre: nombreDe(c), etapa: c.seg.etapa,
+    etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
+    desarrollo: c.seg.desarrollo, credito: c.seg.credito || (c.perfil && c.perfil.credito) || '',
+    monto: c.seg.monto, notas: c.seg.notas, cita: c.seg.cita, fuente: c.source, anuncio: c.anuncio,
+    creado: c.created_at, desde: c.seg.desde,
+    siguiente: sig ? { titulo: sig.paso.titulo, vence: sig.vence } : null,
+    ultimo: ult ? { rol: ult.rol, texto: ult.texto, at: ult.at } : null,
+    promos: (c.seg.promos || []).length,
+    ultima_promo: (c.seg.promos || []).slice(-1)[0] || null,
+  };
+}
+
+module.exports = function montar(app, auth, store) {
+  // Carga todos los clientes y le pone seguimiento a los que no lo tienen.
+  async function todos() {
+    const lista = await store.all();
+    for (const c of lista) if (asegurar(c)) await store.save(c);
+    return lista;
+  }
+  async function uno(req, res) {
+    const phone = normalizarTel(req.params.phone);
+    const c = (await store.get(phone)) || (await store.get(req.params.phone));
+    if (!c) { res.sendStatus(404); return null; }
+    asegurar(c);
+    return c;
+  }
+
+  app.get('/hoy', (req, res) => res.sendFile(path.join(__dirname, 'hoy.html')));
+
+  app.get('/api/seguimiento/config', auth, (req, res) => {
+    res.json({ etapas: ETAPAS, desarrollos: Object.keys(DESARROLLOS) });
+  });
+
+  app.get('/api/seguimiento/hoy', auth, async (req, res) => {
+    const lista = await todos();
+    const tareas = tareasDeHoy(lista);
+    const porEtapa = {};
+    for (const c of lista) if (c.seg) porEtapa[c.seg.etapa] = (porEtapa[c.seg.etapa] || 0) + 1;
+    res.json({ hoy: hoy(), tareas, por_etapa: porEtapa, total: lista.length });
+  });
+
+  app.get('/api/seguimiento/clientes', auth, async (req, res) => {
+    const lista = await todos();
+    res.json(lista.filter((c) => c.seg).map(resumenCliente)
+      .sort((a, b) => ms(b.ultimo && b.ultimo.at) - ms(a.ultimo && a.ultimo.at)));
+  });
+
+  app.post('/api/seguimiento/nuevo', auth, async (req, res) => {
+    const b = req.body || {};
+    const phone = normalizarTel(b.telefono);
+    if (phone.length < 12) return res.status(400).json({ error: 'Teléfono inválido (pon los 10 dígitos)' });
+    const c = await store.getOrCreate(phone);
+    asegurar(c);
+    if (b.nombre) { c.seg.nombre = b.nombre; if (!c.name) c.name = b.nombre; }
+    if (b.desarrollo) c.seg.desarrollo = b.desarrollo;
+    if (b.credito) c.seg.credito = b.credito;
+    if (b.fuente) c.source = b.fuente;
+    if (!c.historial.length) { c.seg.etapa = 'nuevo'; c.seg.desde = new Date().toISOString(); c.seg.hechos = {}; }
+    await store.save(c);
+    res.json(resumenCliente(c));
+  });
+
+  app.post('/api/seguimiento/:phone/hecho', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    const paso = req.body && req.body.paso;
+    if (!paso) return res.status(400).json({ error: 'falta paso' });
+    const def = (PASOS[c.seg.etapa] || []).find((p) => p.id === paso);
+    c.seg.hechos[c.seg.etapa + ':' + paso] = new Date().toISOString();
+    if (def && def.tipo === 'mover' && def.destino) cambiarEtapa(c, def.destino);
+    await store.save(c);
+    res.json(resumenCliente(c));
+  });
+
+  app.post('/api/seguimiento/:phone/deshacer', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    delete c.seg.hechos[c.seg.etapa + ':' + (req.body && req.body.paso)];
+    await store.save(c);
+    res.json(resumenCliente(c));
+  });
+
+  function cambiarEtapa(c, etapa, cita) {
+    c.seg.etapa = etapa;
+    c.seg.desde = new Date().toISOString();
+    if (cita) c.seg.cita = new Date(cita.length === 16 ? cita + ':00-05:00' : cita).toISOString();
+    // Si vuelve a una etapa, que empiece su secuencia desde cero.
+    for (const k of Object.keys(c.seg.hechos)) if (k.startsWith(etapa + ':')) delete c.seg.hechos[k];
+    c.seg.cambios = (c.seg.cambios || []).concat({ etapa, at: c.seg.desde }).slice(-30);
+    if (etapa !== 'nuevo') c.seguimientos = 99; // que el bot (si lo prendes) no lo persiga
+  }
+
+  app.post('/api/seguimiento/:phone/etapa', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    const { etapa, cita } = req.body || {};
+    if (!ETAPAS[etapa]) return res.status(400).json({ error: 'etapa inválida' });
+    if (etapa === 'cita' && !cita && !c.seg.cita) return res.status(400).json({ error: 'pon fecha y hora de la cita' });
+    cambiarEtapa(c, etapa, cita);
+    await store.save(c);
+    res.json(resumenCliente(c));
+  });
+
+  app.post('/api/seguimiento/:phone/contestado', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    c.seg.contestado_at = new Date().toISOString();
+    if (c.seg.etapa === 'nuevo' && !c.seg.hechos['nuevo:saludo']) c.seg.hechos['nuevo:saludo'] = c.seg.contestado_at;
+    await store.save(c);
+    res.json(resumenCliente(c));
+  });
+
+  app.post('/api/seguimiento/:phone/datos', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    const b = req.body || {};
+    for (const k of ['nombre', 'desarrollo', 'credito', 'monto', 'notas']) if (typeof b[k] === 'string') c.seg[k] = b[k].slice(0, 500);
+    await store.save(c);
+    res.json(resumenCliente(c));
+  });
+
+  app.post('/api/seguimiento/:phone/promo', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    c.seg.promos = (c.seg.promos || []).concat({ at: new Date().toISOString(), texto: String((req.body && req.body.texto) || '').slice(0, 120) }).slice(-20);
+    await store.save(c);
+    res.json(resumenCliente(c));
+  });
+};
+
+module.exports.interno = { tareasDeHoy, asegurar, siguientePaso, normalizarTel, hoy, sumarDias };

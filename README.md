@@ -43,8 +43,22 @@ El plan gratis de Render se duerme si nadie lo usa. Para que los seguimientos sa
 crea un ping cada 10 minutos en cron-job.org a:
 `https://TU-SERVIDOR.onrender.com/cron?key=TU_CRM_API_KEY`
 
+## Panel de seguimiento: `/hoy`
+Ábrelo en el celular: `https://TU-SERVIDOR.onrender.com/hoy?key=TU_CRM_API_KEY` (la clave se guarda; después basta con `/hoy`).
+Agrégalo a la pantalla de inicio para usarlo como app. Funciona con el bot apagado: tú mandas desde tu WhatsApp con un toque.
+
+- **Hoy:** primero los clientes que te escribieron y no les has contestado; luego el paso que le toca a cada quien, con el mensaje listo para mandar (lo puedes editar). Lo que va entre [corchetes] lo cambias tú.
+- **Etapas:** Nuevo → Cita agendada → Ya visitó → Apartó → Vendido. También Monto bajo, Lista mensual y No le interesa. Cada etapa tiene su secuencia por días (en `secuencias.js`).
+- **Clientes:** buscar, filtrar por etapa, editar nombre, desarrollo, crédito, monto y notas.
+- **Promo:** escribe una promoción y mándala uno por uno a los clientes de las etapas que elijas.
+- **Nuevo:** da de alta a los clientes que te llegan por llamada, referido, Marketplace, etc.
+
+Los clientes con más de 15 días al instalar esto pasan a la Lista mensual, repartidos en las próximas 2 semanas para no saturarte.
+**Importante:** sin `DATABASE_URL` el seguimiento se borra cada vez que Render reinicia.
+
 ## Rutas
 - `GET /api/leads` – leads para el CRM (incluye etapa, cita y si el bot está activo)
 - `GET /api/conversacion/:telefono` – la conversación completa
 - `POST /api/bot/:telefono` `{"activo": true|false}` – prender o apagar el bot con un cliente
 - `GET /cron?key=...` – dispara seguimientos y recordatorios
+- `GET /api/seguimiento/hoy`, `/api/seguimiento/clientes` y `POST /api/seguimiento/...` – ver `seguimiento.js`
