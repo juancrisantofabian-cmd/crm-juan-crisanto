@@ -7,6 +7,7 @@
 //   GET  /api/seguimiento/hoy                tareas de hoy
 //   GET  /api/seguimiento/clientes           todos los clientes con su etapa y siguiente paso
 //   POST /api/seguimiento/nuevo              alta manual {nombre, telefono, desarrollo, credito, fuente}
+//   POST /api/seguimiento/importar           pasa clientes del CRM de la laptop {clientes:[...]} (se puede repetir)
 //   POST /api/seguimiento/:phone/hecho       {paso}  marca un paso como hecho
 //   POST /api/seguimiento/:phone/deshacer    {paso}
 //   POST /api/seguimiento/:phone/etapa       {etapa, cita?}  cambia de etapa (cita: "2026-12-20T11:00")
@@ -238,6 +239,74 @@ module.exports = function montar(app, auth, store) {
     if (!c.historial.length) { c.seg.etapa = 'nuevo'; c.seg.desde = new Date().toISOString(); c.seg.hechos = {}; }
     await store.save(c);
     res.json(resumenCliente(c));
+  });
+
+  // Importa clientes del CRM de la laptop. Se puede repetir sin duplicar: al que ya existe lo salta.
+  //   POST /api/seguimiento/importar  { clientes: [{telefono, nombre, desarrollo, interes, fuente, etapa,
+  //                                                  creado, ultimo_contacto, proxima, presupuesto, notas}] }
+  const MAPA_ETAPAS = { nuevo: 'nuevo', contactado: 'nuevo', interesado: 'nuevo', visita: 'cita', negociacion: 'visito', ganado: 'cerrado', perdido: 'perdido' };
+  function desarrolloDe(txt) {
+    const t = String(txt || '').toLowerCase();
+    if (/zazil|\bara\b/.test(t)) return 'Paseos de Zazil';
+    if (/lavanda/.test(t)) return 'Privada Lavandas';
+    if (/izamal|ceiba/.test(t)) return 'Izamal';
+    if (/lagoon/.test(t)) return 'Dream Lagoons';
+    if (/renta/.test(t)) return 'Renta';
+    return '';
+  }
+  const fechaValida = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d : null; };
+
+  app.post('/api/seguimiento/importar', auth, async (req, res) => {
+    const lista = Array.isArray(req.body && req.body.clientes) ? req.body.clientes.slice(0, 200) : [];
+    const r = { recibidos: lista.length, importados: 0, ya_existian: 0, sin_telefono: 0 };
+    for (const x of lista) {
+      const phone = normalizarTel(x.telefono);
+      if (phone.length < 12) { r.sin_telefono++; continue; }
+      let c = await store.get(phone);
+      if (c && c.seg) { r.ya_existian++; continue; }
+      c = c || (await store.getOrCreate(phone));
+      const creado = fechaValida(x.creado) || new Date();
+      const ultimo = fechaValida(x.ultimo_contacto);
+      const ref = ultimo && ultimo > creado ? ultimo : creado; // última actividad conocida
+      const antiguedad = Date.now() - ms(ref.toISOString());
+      let etapa = MAPA_ETAPAS[x.etapa] || 'nuevo';
+      let desde = ref.toISOString();
+      let cita = null;
+      if (etapa === 'cita') {
+        const f = fechaValida(x.proxima);
+        if (f && f.getTime() > Date.now() - DIA) cita = new Date(fechaDe(f) + 'T11:00:00-05:00').toISOString();
+        else { etapa = 'nuevo'; desde = new Date().toISOString(); }
+      }
+      // Los que llevan más de 15 días sin movimiento van a la lista mensual, repartidos para no saturarte.
+      if (etapa === 'nuevo' && antiguedad > 15 * DIA) {
+        etapa = 'nutricion';
+        desde = new Date(Date.now() - (30 - 1 - (hash(phone) % 14)) * DIA).toISOString();
+      }
+      // Ya visitó / vendido hace mucho: que no te caigan todos los pendientes el mismo día.
+      if ((etapa === 'visito' || etapa === 'cerrado') && antiguedad > 10 * DIA) {
+        desde = new Date(Date.now() - (hash(phone) % 10) * DIA).toISOString();
+      }
+      const nombre = String(x.nombre || '').slice(0, 120);
+      const notas = [x.interes && 'Interés: ' + x.interes, x.notas].filter(Boolean).join(' · ').slice(0, 500);
+      c.created_at = creado.toISOString();
+      c.name = c.name || nombre;
+      if (x.fuente) c.source = String(x.fuente).slice(0, 60);
+      c.bot_activo = false;
+      c.motivo_pausa = 'importado del CRM de la laptop';
+      c.seg = {
+        etapa, desde, cita, hechos: {}, nombre,
+        desarrollo: desarrolloDe([x.desarrollo, x.interes].join(' ')),
+        credito: '', monto: String(x.presupuesto || '').slice(0, 60), notas,
+        contestado_at: null, promos: [],
+        cambios: [{ etapa, at: new Date().toISOString() }],
+      };
+      if (etapa !== 'nuevo') c.seguimientos = 99;
+      // Si ya lo habías contactado en el CRM, el primer contacto ya está hecho.
+      if (etapa === 'nuevo' && (ultimo || (x.etapa && x.etapa !== 'nuevo' && x.etapa !== 'visita'))) c.seg.hechos['nuevo:saludo'] = ref.toISOString();
+      await store.save(c);
+      r.importados++;
+    }
+    res.json(r);
   });
 
   app.post('/api/seguimiento/:phone/hecho', auth, async (req, res) => {
