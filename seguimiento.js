@@ -13,6 +13,7 @@
 //   POST /api/seguimiento/:phone/deshacer    {paso}
 //   POST /api/seguimiento/:phone/etapa       {etapa, cita?}  cambia de etapa (cita: "2026-12-20T11:00")
 //   POST /api/seguimiento/:phone/contestado  ya le contestaste
+//   POST /api/seguimiento/:phone/posponer   {dias}  no sale en Hoy durante N días (0 = quitar)
 //   POST /api/seguimiento/:phone/datos       {nombre, desarrollo, credito, monto, notas}
 //   POST /api/seguimiento/:phone/promo       {texto}  registra que le mandaste una promoción
 
@@ -139,6 +140,7 @@ function tareasDeHoy(clientes) {
   const tareas = [];
   for (const c of clientes) {
     if (!c.seg) continue;
+    if (c.seg.posponer_hasta && c.seg.posponer_hasta > h) continue; // pospuesto: no sale en Hoy hasta esa fecha
     const base = {
       phone: c.phone, nombre: nombreDe(c), etapa: c.seg.etapa,
       etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
@@ -174,7 +176,7 @@ function resumenCliente(c) {
     etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
     desarrollo: c.seg.desarrollo, credito: c.seg.credito || (c.perfil && c.perfil.credito) || '',
     monto: c.seg.monto, notas: c.seg.notas, cita: c.seg.cita, fuente: c.source, anuncio: c.anuncio, referral: c.referral || null,
-    creado: c.created_at, desde: c.seg.desde,
+    creado: c.created_at, desde: c.seg.desde, posponer_hasta: (c.seg.posponer_hasta && c.seg.posponer_hasta > hoy()) ? c.seg.posponer_hasta : '',
     siguiente: sig ? { titulo: sig.paso.titulo, vence: sig.vence } : null,
     ultimo: ult ? { rol: ult.rol, texto: ult.texto, at: ult.at } : null,
     promos: (c.seg.promos || []).length,
@@ -354,6 +356,7 @@ module.exports = function montar(app, auth, store) {
   function cambiarEtapa(c, etapa, cita) {
     c.seg.etapa = etapa;
     c.seg.desde = new Date().toISOString();
+    c.seg.posponer_hasta = '';
     if (cita) c.seg.cita = new Date(cita.length === 16 ? cita + ':00-05:00' : cita).toISOString();
     // Si vuelve a una etapa, que empiece su secuencia desde cero.
     for (const k of Object.keys(c.seg.hechos)) if (k.startsWith(etapa + ':')) delete c.seg.hechos[k];
@@ -367,6 +370,15 @@ module.exports = function montar(app, auth, store) {
     if (!ETAPAS[etapa]) return res.status(400).json({ error: 'etapa inválida' });
     if (etapa === 'cita' && !cita && !c.seg.cita) return res.status(400).json({ error: 'pon fecha y hora de la cita' });
     cambiarEtapa(c, etapa, cita);
+    await store.save(c);
+    res.json(resumenCliente(c));
+  });
+
+  // Posponer: el cliente no sale en Hoy durante N días. Si te escribe, vuelve a salir solo.
+  app.post('/api/seguimiento/:phone/posponer', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    const dias = Math.max(0, Math.min(365, parseInt(req.body && req.body.dias, 10) || 0));
+    c.seg.posponer_hasta = dias ? sumarDias(hoy(), dias) : '';
     await store.save(c);
     res.json(resumenCliente(c));
   });

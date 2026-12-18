@@ -131,9 +131,23 @@ function opcionesEtapa(actual) {
   return Object.entries(CONF.etapas).map(([k, v]) => `<option value="${k}" ${k === actual ? 'selected' : ''}>${esc(v.nombre)}</option>`).join('');
 }
 
+// Posponer: el cliente deja de salir en Hoy unos días (si te escribe, vuelve a salir solo)
+function filaPosponer(x) {
+  return `<label>💤 Que no me salga en Hoy${x.posponer_hasta ? ' (ahora pospuesto hasta ' + esc(x.posponer_hasta) + ')' : ''}</label>
+    <div class="row">${[[3, '3 días'], [7, '1 semana'], [15, '2 semanas'], [30, '1 mes'], [90, '3 meses']].map(([d, t]) => `<button class="btn s" data-pos="${d}">${t}</button>`).join('')}${x.posponer_hasta ? '<button class="btn s" data-pos="0">Quitar pausa</button>' : ''}</div>`;
+}
+function conectarPosponer(card, x, recargar) {
+  card.querySelectorAll('[data-pos]').forEach((b) => b.onclick = async () => {
+    const d = +b.dataset.pos;
+    await api(`/api/seguimiento/${x.phone}/posponer`, { dias: d });
+    toast(d ? 'Pospuesto ' + b.textContent.toLowerCase() + ' 💤' : 'Pausa quitada'); recargar();
+  });
+}
+
 // Bloque "cambiar etapa / datos" que va en cada tarjeta
 function bloqueMas(x) {
-  return `<details class="more"><summary>Cambiar etapa · notas</summary>
+  return `<details class="more"><summary>Posponer · cambiar etapa · notas</summary>
+    ${filaPosponer(x)}
     <div class="row">
       <button class="btn s" data-et="contactado">📨 Contactado</button>
       <button class="btn s" data-et="cita">📅 Con cita</button>
@@ -157,6 +171,7 @@ function bloqueMas(x) {
 }
 
 function conectarMas(card, x, recargar) {
+  conectarPosponer(card, x, recargar);
   card.querySelectorAll('[data-et]').forEach((b) => b.onclick = async () => {
     const et = b.dataset.et;
     if (et === 'cita') { card.querySelector('.citabox').style.display = 'block'; return; }
@@ -300,10 +315,12 @@ function lista() {
   $('#lista').innerHTML = ls.slice(0, 200).map((c, i) => `<div class="card" id="c${i}">
     <div class="li"><div><div class="top"><span class="nm">${esc(c.nombre || telBonito(c.phone))}</span>${chip(c)}</div>
       <div class="meta">${esc(telBonito(c.phone))}${c.desarrollo ? ' · ' + esc(c.desarrollo) : ''}${c.fuente ? ' · ' + esc(c.fuente) : ''}</div>
+      ${c.posponer_hasta ? `<div class="small">💤 Pospuesto hasta ${esc(c.posponer_hasta)}</div>` : ''}
       ${c.siguiente ? `<div class="small">Siguiente: ${esc(c.siguiente.titulo)} (${esc(c.siguiente.vence)})</div>` : ''}
       ${c.ultimo ? `<div class="small">Último ${c.ultimo.rol === 'cliente' ? 'de él' : 'tuyo'} ${esc(hace(c.ultimo.at))}: ${esc((c.ultimo.texto || '').slice(0, 80))}</div>` : ''}
     </div></div>
     <details class="more"><summary>Ver y editar</summary>
+      ${filaPosponer(c)}
       <label>Nombre</label><input class="f-nombre" value="${esc(c.nombre)}">
       <label>Desarrollo</label><select class="f-des"><option value="">—</option>${CONF.desarrollos.map((d) => `<option ${d === c.desarrollo ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
       <label>Crédito</label><input class="f-cred" value="${esc(c.credito)}" placeholder="Infonavit, Fovissste, bancario, cofinavit…">
@@ -315,6 +332,7 @@ function lista() {
     </details></div>`).join('') || '<div class="empty">Nada por aquí.</div>';
   ls.slice(0, 200).forEach((c, i) => {
     const el = $('#c' + i);
+    conectarPosponer(el, c, cargarClientes);
     el.querySelector('.f-et').onchange = (e) => el.querySelector('.f-citabox').style.display = e.target.value === 'cita' ? 'block' : 'none';
     el.querySelector('.f-wa').onclick = () => abrir(wa(c.phone));
     el.querySelector('.f-tel').onclick = () => location.href = 'tel:+52' + tel10(c.phone);

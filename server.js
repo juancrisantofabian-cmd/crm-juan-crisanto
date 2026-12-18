@@ -159,6 +159,7 @@ async function procesarWebhook(body) {
         const text = textoDe(message);
         c.historial.push({ rol: 'cliente', texto: text, at: new Date().toISOString() });
         c.ultimo_cliente_at = new Date().toISOString();
+        if (c.seg) c.seg.posponer_hasta = ''; // si te escribe, vuelve a salir en Hoy
         c.seguimientos = c.etapa === 'cita_agendada' ? 99 : 0;
         if (c.etapa === 'nuevo') c.etapa = 'perfilando';
         if (c.etapa === 'no_interesado') c.etapa = 'perfilando';
