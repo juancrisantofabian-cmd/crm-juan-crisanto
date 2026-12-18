@@ -491,7 +491,14 @@ async function pintarAnuncios() {
       <div class="stat"><b>${a.conversaron}</b>Conversaron<br>${pct(a.conversaron, a.leads)}</div>
       <div class="stat"><b>${a.con_cita}</b>Cita o más<br>${pct(a.con_cita, a.leads)}</div>
       <div class="stat"><b>${a.cerrados}</b>Cerrados</div></div></div>`).join('');
-  $('#main').innerHTML = `<div class="filters" id="fd">${filtros}</div>
+  const r = d.resumen || { hoy: 0, ayer: 0, d7: 0, d30: 0, dias: [] };
+  const max = Math.max(1, ...r.dias.map((x) => x.leads));
+  const nomDia = (f) => { const [y, m, dd] = f.split('-').map(Number); return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(Date.UTC(y, m - 1, dd)).getUTCDay()] + ' ' + dd; };
+  const barras = r.dias.map((x) => `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px"><span style="width:52px;color:#64748b">${nomDia(x.fecha)}</span><div style="flex:1;background:#e2e8f0;border-radius:4px;height:14px"><div style="width:${Math.round(100 * x.leads / max)}%;background:#0b7a75;height:14px;border-radius:4px"></div></div><b style="width:24px;text-align:right">${x.leads}</b></div>`).join('');
+  const resumenHtml = `<div class="card"><div class="top"><span class="nm">📥 Leads que llegaron de anuncios</span></div>
+    <div class="stats"><div class="stat"><b>${r.hoy}</b>Hoy</div><div class="stat"><b>${r.ayer}</b>Ayer</div><div class="stat"><b>${r.d7}</b>7 días</div><div class="stat"><b>${r.d30}</b>30 días</div></div>
+    <div style="margin-top:8px">${barras}</div></div>`;
+  $('#main').innerHTML = resumenHtml + `<div class="filters" id="fd">${filtros}</div>
     ${filas || '<div class="card">Todavía no hay leads con anuncio en este periodo. Los nuevos chats de anuncios aparecen aquí solos.</div>'}
     ${d.sin_dato ? `<div class="meta" style="padding:8px">${d.sin_dato} lead(s) sin dato de anuncio (chats viejos o que escribieron directo).</div>` : ''}
     <div class="meta" style="padding:8px">"Conversaron" = el cliente te escribió 2 veces o más. "Cita o más" = llegó a cita, visita o cierre.</div>`;

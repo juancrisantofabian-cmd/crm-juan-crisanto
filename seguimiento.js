@@ -270,7 +270,15 @@ module.exports = function montar(app, auth, store) {
       if (!g.ultimo || ms(c.created_at) > ms(g.ultimo)) g.ultimo = c.created_at;
     }
     const anuncios = Object.values(grupos).sort((a, b) => b.leads - a.leads);
-    res.json({ dias, anuncios, sin_dato: sinDato, total: lista.length });
+    // Leads que llegaron de anuncios, por día (últimos 14) y por periodo
+    const deAnuncio = (await todos()).filter((c) => c.seg && (c.referral || c.source === 'Facebook Ads'));
+    const porDia = {};
+    deAnuncio.forEach((c) => { const f = fechaDe(c.created_at); porDia[f] = (porDia[f] || 0) + 1; });
+    const h = hoy();
+    const suma = (n) => { let t = 0; for (let i = 0; i < n; i++) t += porDia[sumarDias(h, -i)] || 0; return t; };
+    const dias14 = []; for (let i = 0; i < 14; i++) { const f = sumarDias(h, -i); dias14.push({ fecha: f, leads: porDia[f] || 0 }); }
+    const resumen = { hoy: suma(1), ayer: porDia[sumarDias(h, -1)] || 0, d7: suma(7), d30: suma(30), dias: dias14 };
+    res.json({ dias, anuncios, sin_dato: sinDato, total: lista.length, resumen });
   });
 
   app.post('/api/seguimiento/nuevo', auth, async (req, res) => {
