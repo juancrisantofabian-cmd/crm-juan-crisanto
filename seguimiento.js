@@ -123,6 +123,16 @@ function pendienteDeContestar(c) {
   return cli;
 }
 
+// Ficha de crédito: documentos que se piden y estatus del crédito
+const DOCS = { ine: 'INE', curp: 'CURP', acta: 'Acta de nacimiento', domicilio: 'Comprobante de domicilio', nss: 'NSS / precalificación', fiscal: 'Constancia fiscal', estados: 'Estados de cuenta' };
+const ESTATUS_CREDITO = ['Sin calificar', 'Precalificado', 'En trámite', 'Liberado', 'Sin liberar', 'Rechazado'];
+const TIPOS_CREDITO = ['Infonavit', 'Fovissste', 'Bancario', 'Cofinavit', 'Contado'];
+function faltan(c) {
+  const d = c.seg && c.seg.docs;
+  if (!d) return []; // si no has empezado el checklist, no se muestra nada
+  return Object.keys(DOCS).filter((k) => !d[k]).map((k) => DOCS[k]);
+}
+
 function nombreDe(c) {
   return (c.seg && c.seg.nombre) || (c.perfil && c.perfil.nombre) || c.name || '';
 }
@@ -145,6 +155,7 @@ function tareasDeHoy(clientes) {
       phone: c.phone, nombre: nombreDe(c), etapa: c.seg.etapa,
       etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
       desarrollo: c.seg.desarrollo, notas: c.seg.notas, cita: c.seg.cita,
+      credito: c.seg.credito || '', monto: c.seg.monto || '', estatus_credito: c.seg.estatus_credito || '', faltan: faltan(c),
       anuncio: (c.referral && (c.referral.headline || c.referral.body)) || '',
     };
     const pend = pendienteDeContestar(c);
@@ -175,7 +186,8 @@ function resumenCliente(c) {
     phone: c.phone, nombre: nombreDe(c), etapa: c.seg.etapa,
     etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
     desarrollo: c.seg.desarrollo, credito: c.seg.credito || (c.perfil && c.perfil.credito) || '',
-    monto: c.seg.monto, notas: c.seg.notas, cita: c.seg.cita, fuente: c.source, anuncio: c.anuncio, referral: c.referral || null,
+    monto: c.seg.monto, notas: c.seg.notas, cita: c.seg.cita, fuente: c.source,
+    estatus_credito: c.seg.estatus_credito || '', docs: c.seg.docs || null, faltan: faltan(c), anuncio: c.anuncio, referral: c.referral || null,
     creado: c.created_at, desde: c.seg.desde, posponer_hasta: (c.seg.posponer_hasta && c.seg.posponer_hasta > hoy()) ? c.seg.posponer_hasta : '',
     siguiente: sig ? { titulo: sig.paso.titulo, vence: sig.vence } : null,
     ultimo: ult ? { rol: ult.rol, texto: ult.texto, at: ult.at } : null,
@@ -213,7 +225,7 @@ module.exports = function montar(app, auth, store) {
   app.get('/icon-maskable-512.png', pwa('icon-maskable-512.png'));
 
   app.get('/api/seguimiento/config', auth, (req, res) => {
-    res.json({ etapas: ETAPAS, desarrollos: Object.keys(DESARROLLOS) });
+    res.json({ etapas: ETAPAS, desarrollos: Object.keys(DESARROLLOS), docs: DOCS, estatus_credito: ESTATUS_CREDITO, tipos_credito: TIPOS_CREDITO });
   });
 
   app.get('/api/seguimiento/hoy', auth, async (req, res) => {
@@ -394,7 +406,8 @@ module.exports = function montar(app, auth, store) {
   app.post('/api/seguimiento/:phone/datos', auth, async (req, res) => {
     const c = await uno(req, res); if (!c) return;
     const b = req.body || {};
-    for (const k of ['nombre', 'desarrollo', 'credito', 'monto', 'notas']) if (typeof b[k] === 'string') c.seg[k] = b[k].slice(0, 500);
+    for (const k of ['nombre', 'desarrollo', 'credito', 'monto', 'notas', 'estatus_credito']) if (typeof b[k] === 'string') c.seg[k] = b[k].slice(0, 500);
+    if (b.docs && typeof b.docs === 'object') { c.seg.docs = {}; for (const k of Object.keys(DOCS)) c.seg.docs[k] = !!b.docs[k]; }
     await store.save(c);
     res.json(resumenCliente(c));
   });
@@ -407,4 +420,4 @@ module.exports = function montar(app, auth, store) {
   });
 };
 
-module.exports.interno = { tareasDeHoy, asegurar, siguientePaso, normalizarTel, hoy, sumarDias };
+module.exports.interno = { tareasDeHoy, asegurar, siguientePaso, normalizarTel, hoy, sumarDias, pendienteDeContestar, nombreDe, ms, fechaDe };

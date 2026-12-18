@@ -295,7 +295,11 @@ async function revisar() {
   return { hechos };
 }
 
-app.get('/cron', auth, async (req, res) => res.json(await revisar()));
+app.get('/cron', auth, async (req, res) => {
+  const bot_ = await revisar().catch((e) => ({ error: e.message }));
+  const avisos = await push.revisar(store, require('./seguimiento').interno).catch((e) => ({ error: e.message }));
+  res.json({ bot: bot_, avisos });
+});
 
 const PORT = process.env.PORT || 3000;
 store.init().then(() => {

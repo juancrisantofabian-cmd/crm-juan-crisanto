@@ -57,6 +57,9 @@
   .li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
   .small { font-size: 12px; color: var(--mu); }
   .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--td); color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px; z-index: 9; display: none; }
+  .docs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin: 4px 0 8px; }
+  .chk { font-size: 13px; display: flex; gap: 6px; align-items: center; margin: 0; }
+  .chk input { width: auto; margin: 0; }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
   .tile { border: 1px solid var(--ln); border-left: 6px solid var(--c, #94a3b8); background: #fff; border-radius: 10px; padding: 5px 10px; text-align: left; font-size: 12px; color: var(--tx); }
   .tile b { display: inline; font-size: 17px; margin-right: 6px; }
@@ -225,7 +228,9 @@ function tarjeta(x, i) {
     ${x.atraso > 0 ? `<span class="late">⏰ atrasado ${x.atraso} día${x.atraso === 1 ? '' : 's'}</span>` : ''}</div>
     <div class="meta">${esc(telBonito(x.phone))}${x.desarrollo ? ' · ' + esc(x.desarrollo) : ''}${x.cita && x.etapa === 'cita' ? ' · Cita: ' + esc(fechaCorta(x.cita)) : ''}</div>
     ${x.notas ? `<div class="meta">📝 ${esc(x.notas)}</div>` : ''}
-    ${x.anuncio ? `<div class="meta">📣 ${esc(x.anuncio)}</div>` : ''}`;
+    ${x.anuncio ? `<div class="meta">📣 ${esc(x.anuncio)}</div>` : ''}
+    ${(x.credito || x.monto || x.estatus_credito) ? `<div class="meta">💳 ${esc([x.credito, x.monto, x.estatus_credito].filter(Boolean).join(' · '))}</div>` : ''}
+    ${x.faltan && x.faltan.length ? `<div class="meta">📄 Falta: ${esc(x.faltan.join(', '))}</div>` : ''}`;
   if (x.kind === 'contestar') {
     return `<div class="card" id="t${i}">${cab}
       <div class="ttl">💬 Te escribió ${esc(hace(x.at))} y no le has contestado</div>
@@ -315,6 +320,8 @@ function lista() {
   $('#lista').innerHTML = ls.slice(0, 200).map((c, i) => `<div class="card" id="c${i}">
     <div class="li"><div><div class="top"><span class="nm">${esc(c.nombre || telBonito(c.phone))}</span>${chip(c)}</div>
       <div class="meta">${esc(telBonito(c.phone))}${c.desarrollo ? ' · ' + esc(c.desarrollo) : ''}${c.fuente ? ' · ' + esc(c.fuente) : ''}</div>
+      ${(c.credito || c.monto || c.estatus_credito) ? `<div class="small">💳 ${esc([c.credito, c.monto, c.estatus_credito].filter(Boolean).join(' · '))}</div>` : ''}
+      ${c.faltan && c.faltan.length ? `<div class="small">📄 Falta: ${esc(c.faltan.join(', '))}</div>` : ''}
       ${c.posponer_hasta ? `<div class="small">💤 Pospuesto hasta ${esc(c.posponer_hasta)}</div>` : ''}
       ${c.siguiente ? `<div class="small">Siguiente: ${esc(c.siguiente.titulo)} (${esc(c.siguiente.vence)})</div>` : ''}
       ${c.ultimo ? `<div class="small">Último ${c.ultimo.rol === 'cliente' ? 'de él' : 'tuyo'} ${esc(hace(c.ultimo.at))}: ${esc((c.ultimo.texto || '').slice(0, 80))}</div>` : ''}
@@ -323,8 +330,11 @@ function lista() {
       ${filaPosponer(c)}
       <label>Nombre</label><input class="f-nombre" value="${esc(c.nombre)}">
       <label>Desarrollo</label><select class="f-des"><option value="">—</option>${CONF.desarrollos.map((d) => `<option ${d === c.desarrollo ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
-      <label>Crédito</label><input class="f-cred" value="${esc(c.credito)}" placeholder="Infonavit, Fovissste, bancario, cofinavit…">
+      <label>💳 Tipo de crédito</label><select class="f-cred"><option value="">—</option>${[...new Set([...(CONF.tipos_credito || []), c.credito].filter(Boolean))].map((t) => `<option ${t === c.credito ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <label>Monto</label><input class="f-monto" value="${esc(c.monto)}" placeholder="ej. 950 mil pesos">
+      <label>Estatus del crédito</label><select class="f-est"><option value="">—</option>${(CONF.estatus_credito || []).map((t) => `<option ${t === c.estatus_credito ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      <label>Documentos que ya entregó</label>
+      <div class="docs">${Object.entries(CONF.docs || {}).map(([k, t]) => `<label class="chk"><input type="checkbox" data-doc="${k}" ${c.docs && c.docs[k] ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>
       <label>Etapa</label><select class="f-et">${opcionesEtapa(c.etapa)}</select>
       <div class="f-citabox" style="display:${c.etapa === 'cita' ? 'block' : 'none'}"><label>Cita</label><input type="datetime-local" class="f-cita"></div>
       <label>Notas</label><textarea class="f-notas" style="min-height:60px">${esc(c.notas)}</textarea>
@@ -337,7 +347,7 @@ function lista() {
     el.querySelector('.f-wa').onclick = () => abrir(wa(c.phone));
     el.querySelector('.f-tel').onclick = () => location.href = 'tel:+52' + tel10(c.phone);
     el.querySelector('.f-ok').onclick = async () => {
-      await api(`/api/seguimiento/${c.phone}/datos`, { nombre: el.querySelector('.f-nombre').value, desarrollo: el.querySelector('.f-des').value, credito: el.querySelector('.f-cred').value, monto: el.querySelector('.f-monto').value, notas: el.querySelector('.f-notas').value });
+      await api(`/api/seguimiento/${c.phone}/datos`, { nombre: el.querySelector('.f-nombre').value, desarrollo: el.querySelector('.f-des').value, credito: el.querySelector('.f-cred').value, monto: el.querySelector('.f-monto').value, estatus_credito: el.querySelector('.f-est').value, docs: Object.fromEntries([...el.querySelectorAll('[data-doc]')].map((i) => [i.dataset.doc, i.checked])), notas: el.querySelector('.f-notas').value });
       const et = el.querySelector('.f-et').value;
       const cita = el.querySelector('.f-cita').value;
       if (et !== c.etapa || (et === 'cita' && cita)) {

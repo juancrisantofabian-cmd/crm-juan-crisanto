@@ -34,7 +34,7 @@ async function avisar(store, payload) {
     const vivas = [];
     let enviados = 0;
     for (const s of subs) {
-      try { await webpush.sendNotification(s, JSON.stringify(payload), { TTL: 3600, urgency: 'high' }); vivas.push(s); enviados++; }
+      try { await (module.exports._enviar || webpush.sendNotification.bind(webpush))(s, JSON.stringify(payload), { TTL: 3600, urgency: 'high' }); vivas.push(s); enviados++; }
       catch (e) { if (e.statusCode !== 404 && e.statusCode !== 410) vivas.push(s); else console.log('[push] suscripción vencida, la quito'); }
     }
     if (vivas.length !== subs.length) await store.kvSet('push_subs', vivas);
@@ -57,6 +57,62 @@ async function avisarMensaje(store, c, texto, nuevo) {
   });
 }
 
+const TZ = 'America/Cancun';
+const horaCancun = () => parseInt(new Date().toLocaleString('en-GB', { timeZone: TZ, hour: '2-digit', hour12: false }), 10);
+
+// Se llama cada vez que cron-job.org pega a /cron (cada 10 minutos):
+//  - lead sin contestar a los 15 min y a la hora (de 7 a.m. a 10 p.m.)
+//  - aviso 2 horas antes de cada cita
+//  - resumen de las 9 a.m.
+async function revisar(store, u) {
+  const out = { sin_contestar: 0, citas: 0, resumen: false };
+  const h = horaCancun();
+  const lista = await store.all();
+  for (const c of lista) {
+    let cambio = u.asegurar(c);
+    const quien = u.nombreDe(c) || c.phone;
+    const cli = u.pendienteDeContestar(c);
+    if (cli && h >= 7 && h < 22) {
+      const mins = (Date.now() - u.ms(cli.at)) / 60000;
+      const nivel = mins >= 60 ? 2 : mins >= 15 ? 1 : 0;
+      const previo = c.seg.alerta && c.seg.alerta.msg === cli.at ? c.seg.alerta.nivel : 0;
+      if (nivel > previo && mins < 24 * 60) {
+        const cuanto = mins >= 120 ? Math.round(mins / 60) + ' horas' : mins >= 60 ? '1 hora' : Math.round(mins) + ' minutos';
+        await avisar(store, { title: '⏰ ' + quien + ' lleva ' + cuanto + ' sin respuesta', body: String(cli.texto || '').slice(0, 110), tag: 'sinresp-' + c.phone, url: '/hoy' });
+        c.seg.alerta = { msg: cli.at, nivel };
+        cambio = true; out.sin_contestar++;
+      }
+    }
+    if (c.seg.etapa === 'cita' && c.seg.cita) {
+      const falta = u.ms(c.seg.cita) - Date.now();
+      if (falta > 0 && falta <= 2 * 3600 * 1000 && c.seg.aviso_cita !== c.seg.cita) {
+        const hora = new Date(c.seg.cita).toLocaleTimeString('es-MX', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+        await avisar(store, { title: '📅 Cita a las ' + hora + ': ' + quien, body: [c.seg.desarrollo, c.phone].filter(Boolean).join(' · '), tag: 'cita-' + c.phone, url: '/hoy' });
+        c.seg.aviso_cita = c.seg.cita;
+        cambio = true; out.citas++;
+      }
+    }
+    if (cambio) await store.save(c);
+  }
+  const hoy = u.hoy();
+  if (h >= 9 && h < 13 && (await store.kvGet('resumen_9am')) !== hoy) {
+    const tareas = u.tareasDeHoy(lista.filter((c) => c.seg));
+    const porContestar = tareas.filter((t) => t.kind === 'contestar').length;
+    const citasHoy = lista.filter((c) => c.seg && c.seg.etapa === 'cita' && c.seg.cita && u.fechaDe(c.seg.cita) === hoy).length;
+    const seguimientos = tareas.length - porContestar;
+    if (tareas.length || citasHoy) {
+      const partes = [];
+      if (porContestar) partes.push(porContestar + ' por contestar');
+      if (citasHoy) partes.push(citasHoy + (citasHoy === 1 ? ' cita hoy' : ' citas hoy'));
+      if (seguimientos) partes.push(seguimientos + (seguimientos === 1 ? ' seguimiento' : ' seguimientos'));
+      await avisar(store, { title: '☀️ Hoy tienes ' + tareas.length + (tareas.length === 1 ? ' pendiente' : ' pendientes'), body: partes.join(' · '), tag: 'resumen', url: '/hoy' });
+      out.resumen = true;
+    }
+    await store.kvSet('resumen_9am', hoy);
+  }
+  return out;
+}
+
 function montar(app, auth, store) {
   app.get('/api/push/llave', auth, async (req, res) => {
     try { res.json({ publicKey: (await preparar(store)).publicKey }); } catch (e) { res.sendStatus(500); }
@@ -75,4 +131,4 @@ function montar(app, auth, store) {
   });
 }
 
-module.exports = { montar, avisarMensaje };
+module.exports = { montar, avisarMensaje, revisar };
