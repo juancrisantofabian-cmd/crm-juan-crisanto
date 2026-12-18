@@ -73,6 +73,7 @@
 <nav>
   <button data-v="hoy" class="on"><b>✅</b>Hoy</button>
   <button data-v="clientes"><b>👥</b>Clientes</button>
+  <button data-v="anuncios"><b>📊</b>Anuncios</button>
   <button data-v="promo"><b>📣</b>Promo</button>
   <button data-v="nuevo"><b>➕</b>Nuevo</button>
 </nav>
@@ -188,7 +189,8 @@ function tarjeta(x, i) {
   const cab = `<div class="top"><span class="nm">${esc(x.nombre || telBonito(x.phone))}</span>${chip(x)}
     ${x.atraso > 0 ? `<span class="late">⏰ atrasado ${x.atraso} día${x.atraso === 1 ? '' : 's'}</span>` : ''}</div>
     <div class="meta">${esc(telBonito(x.phone))}${x.desarrollo ? ' · ' + esc(x.desarrollo) : ''}${x.cita && x.etapa === 'cita' ? ' · Cita: ' + esc(fechaCorta(x.cita)) : ''}</div>
-    ${x.notas ? `<div class="meta">📝 ${esc(x.notas)}</div>` : ''}`;
+    ${x.notas ? `<div class="meta">📝 ${esc(x.notas)}</div>` : ''}
+    ${x.anuncio ? `<div class="meta">📣 ${esc(x.anuncio)}</div>` : ''}`;
   if (x.kind === 'contestar') {
     return `<div class="card" id="t${i}">${cab}
       <div class="ttl">💬 Te escribió ${esc(hace(x.at))} y no le has contestado</div>
@@ -363,12 +365,68 @@ function pintarNuevo() {
   };
 }
 
+
+// ---------------- avisos (push) ----------------
+function b64(v) { const p = '='.repeat((4 - v.length % 4) % 4); const r = atob((v + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); }
+async function avisosActivos() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return null;
+  if (Notification.permission !== 'granted') return false;
+  const reg = await navigator.serviceWorker.ready;
+  return !!(await reg.pushManager.getSubscription());
+}
+async function activarAvisos() {
+  try {
+    if (!('PushManager' in window)) return toast('Este navegador no permite avisos. Abre el panel desde la app instalada.');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return toast('Dijiste que no. Actívalos en Ajustes del sitio si cambias de opinión.');
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await api('/api/push/llave');
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(publicKey) });
+    await api('/api/push/suscribir', { subscription: sub.toJSON() });
+    await api('/api/push/probar', {});
+    toast('Avisos activados 🔔'); pintarAviso();
+  } catch (e) { console.error(e); toast('No se pudieron activar los avisos'); }
+}
+async function pintarAviso() {
+  let el = $('#aviso');
+  const on = await avisosActivos().catch(() => null);
+  if (on === null || on) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('button'); el.id = 'aviso'; el.className = 'btn p'; el.style.cssText = 'margin:8px 0;width:100%'; $('#main').before(el); }
+  el.textContent = '🔔 Activar avisos de mensajes nuevos';
+  el.onclick = activarAvisos;
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.recargar && vista === 'hoy' && KEY) cargarHoy().catch(() => {}); });
+
+// ---------------- anuncios ----------------
+let DIAS_AN = 30;
+async function pintarAnuncios() {
+  $('#h1').textContent = 'Anuncios'; $('#prog').style.width = '0';
+  $('#sub').textContent = 'Cargando…';
+  const d = await api('/api/seguimiento/anuncios?dias=' + DIAS_AN);
+  $('#sub').textContent = `Últimos ${d.dias} días · ${d.total} leads`;
+  const pct = (a, b) => (b ? Math.round(100 * a / b) + '%' : '–');
+  const filtros = [7, 30, 90].map((n) => `<button data-d="${n}" class="${DIAS_AN === n ? 'on' : ''}">${n} días</button>`).join('');
+  const filas = d.anuncios.map((a) => `<div class="card"><div class="top"><span class="nm">${esc(a.anuncio)}</span></div>
+    <div class="stats">
+      <div class="stat"><b>${a.leads}</b>Leads</div>
+      <div class="stat"><b>${a.conversaron}</b>Conversaron<br>${pct(a.conversaron, a.leads)}</div>
+      <div class="stat"><b>${a.con_cita}</b>Cita o más<br>${pct(a.con_cita, a.leads)}</div>
+      <div class="stat"><b>${a.cerrados}</b>Cerrados</div></div></div>`).join('');
+  $('#main').innerHTML = `<div class="filters" id="fd">${filtros}</div>
+    ${filas || '<div class="card">Todavía no hay leads con anuncio en este periodo. Los nuevos chats de anuncios aparecen aquí solos.</div>'}
+    ${d.sin_dato ? `<div class="meta" style="padding:8px">${d.sin_dato} lead(s) sin dato de anuncio (chats viejos o que escribieron directo).</div>` : ''}
+    <div class="meta" style="padding:8px">"Conversaron" = el cliente te escribió 2 veces o más. "Cita o más" = llegó a cita, visita o cierre.</div>`;
+  document.querySelectorAll('#fd button').forEach((b) => b.onclick = () => { DIAS_AN = +b.dataset.d; pintarAnuncios(); });
+}
+
 // ---------------- navegación ----------------
 function ir(v) {
   vista = v;
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   window.scrollTo(0, 0);
-  const f = { hoy: cargarHoy, clientes: cargarClientes, promo: pintarPromo, nuevo: pintarNuevo }[v];
+  const f = { hoy: cargarHoy, clientes: cargarClientes, anuncios: pintarAnuncios, promo: pintarPromo, nuevo: pintarNuevo }[v];
+  if (v === 'hoy') pintarAviso();
   Promise.resolve(f()).catch((e) => console.error(e));
 }
 document.querySelectorAll('nav button').forEach((b) => b.onclick = () => ir(b.dataset.v));

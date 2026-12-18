@@ -17,6 +17,10 @@ async function init() {
     data JSONB NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS kv (
+    k TEXT PRIMARY KEY,
+    v JSONB NOT NULL
+  )`);
   console.log('[store] Conectado a Postgres.');
 }
 
@@ -70,6 +74,17 @@ async function save(c) {
   return c;
 }
 
+// Valores sueltos (llaves de notificaciones, suscripciones, etc.)
+const memKv = new Map();
+async function kvGet(k) {
+  if (pool) { const r = await pool.query('SELECT v FROM kv WHERE k=$1', [k]); return r.rows[0] ? r.rows[0].v : null; }
+  return memKv.has(k) ? memKv.get(k) : null;
+}
+async function kvSet(k, v) {
+  if (pool) await pool.query('INSERT INTO kv (k, v) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v', [k, JSON.stringify(v)]);
+  else memKv.set(k, v);
+}
+
 async function all() {
   if (pool) {
     const r = await pool.query('SELECT data FROM contactos');
@@ -78,4 +93,4 @@ async function all() {
   return [...mem.values()];
 }
 
-module.exports = { init, get, getOrCreate, save, all };
+module.exports = { init, get, getOrCreate, save, all, kvGet, kvSet };

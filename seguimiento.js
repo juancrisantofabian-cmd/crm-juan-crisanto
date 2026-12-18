@@ -6,6 +6,7 @@
 //   GET  /hoy                                el panel (página)
 //   GET  /api/seguimiento/hoy                tareas de hoy
 //   GET  /api/seguimiento/clientes           todos los clientes con su etapa y siguiente paso
+//   GET  /api/seguimiento/anuncios?dias=30   leads, conversaciones, citas y cierres por anuncio de Meta
 //   POST /api/seguimiento/nuevo              alta manual {nombre, telefono, desarrollo, credito, fuente}
 //   POST /api/seguimiento/importar           pasa clientes del CRM de la laptop {clientes:[...]} (se puede repetir)
 //   POST /api/seguimiento/:phone/hecho       {paso}  marca un paso como hecho
@@ -142,6 +143,7 @@ function tareasDeHoy(clientes) {
       phone: c.phone, nombre: nombreDe(c), etapa: c.seg.etapa,
       etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
       desarrollo: c.seg.desarrollo, notas: c.seg.notas, cita: c.seg.cita,
+      anuncio: (c.referral && (c.referral.headline || c.referral.body)) || '',
     };
     const pend = pendienteDeContestar(c);
     if (pend) {
@@ -171,7 +173,7 @@ function resumenCliente(c) {
     phone: c.phone, nombre: nombreDe(c), etapa: c.seg.etapa,
     etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
     desarrollo: c.seg.desarrollo, credito: c.seg.credito || (c.perfil && c.perfil.credito) || '',
-    monto: c.seg.monto, notas: c.seg.notas, cita: c.seg.cita, fuente: c.source, anuncio: c.anuncio,
+    monto: c.seg.monto, notas: c.seg.notas, cita: c.seg.cita, fuente: c.source, anuncio: c.anuncio, referral: c.referral || null,
     creado: c.created_at, desde: c.seg.desde,
     siguiente: sig ? { titulo: sig.paso.titulo, vence: sig.vence } : null,
     ultimo: ult ? { rol: ult.rol, texto: ult.texto, at: ult.at } : null,
@@ -224,6 +226,28 @@ module.exports = function montar(app, auth, store) {
     const lista = await todos();
     res.json(lista.filter((c) => c.seg).map(resumenCliente)
       .sort((a, b) => ms(b.ultimo && b.ultimo.at) - ms(a.ultimo && a.ultimo.at)));
+  });
+
+  // Resumen por anuncio: de qué anuncio vienen los leads y cuántos avanzan.
+  app.get('/api/seguimiento/anuncios', auth, async (req, res) => {
+    const dias = Math.min(365, Math.max(1, parseInt(req.query.dias, 10) || 30));
+    const desde = Date.now() - dias * DIA;
+    const lista = (await todos()).filter((c) => c.seg && ms(c.created_at) >= desde);
+    const grupos = {};
+    let sinDato = 0;
+    for (const c of lista) {
+      const r = c.referral;
+      if (!r) { if (c.source === 'Facebook Ads' || (c.historial || []).length) sinDato++; continue; }
+      const k = r.ad_id || r.headline || r.body || 'sin-id';
+      const g = grupos[k] || (grupos[k] = { ad_id: r.ad_id, anuncio: r.headline || r.body || ('Anuncio ' + (r.ad_id || '')), leads: 0, conversaron: 0, con_cita: 0, cerrados: 0, ultimo: '' });
+      g.leads++;
+      if ((c.historial || []).filter((h) => h.rol === 'cliente').length >= 2) g.conversaron++;
+      if (['cita', 'visito', 'cerrado'].includes(c.seg.etapa)) g.con_cita++;
+      if (c.seg.etapa === 'cerrado') g.cerrados++;
+      if (!g.ultimo || ms(c.created_at) > ms(g.ultimo)) g.ultimo = c.created_at;
+    }
+    const anuncios = Object.values(grupos).sort((a, b) => b.leads - a.leads);
+    res.json({ dias, anuncios, sin_dato: sinDato, total: lista.length });
   });
 
   app.post('/api/seguimiento/nuevo', auth, async (req, res) => {

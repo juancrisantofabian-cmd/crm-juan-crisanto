@@ -24,6 +24,7 @@ const cors = require('cors');
 const store = require('./store');
 const bot = require('./bot');
 const wa = require('./whatsapp');
+const push = require('./push');
 
 const app = express();
 app.use(cors());
@@ -147,9 +148,13 @@ async function procesarWebhook(body) {
         const contact = (value.contacts || []).find((x) => x.wa_id === phone) || (value.contacts || [])[0];
         const c = await store.getOrCreate(phone);
         if (contact && contact.profile && contact.profile.name && !c.name) c.name = contact.profile.name;
+        const esNuevo = !c.historial.some((h) => h.rol === 'cliente');
         if (message.referral) {
+          const r = message.referral;
           c.source = 'Facebook Ads';
-          c.anuncio = message.referral.headline || message.referral.body || message.referral.source_id || c.anuncio;
+          c.anuncio = r.headline || r.body || r.source_id || c.anuncio;
+          // Se guarda el primer anuncio que lo trajo (no se pisa con los siguientes)
+          if (!c.referral) c.referral = { ad_id: r.source_id || '', headline: r.headline || '', body: r.body || '', url: r.source_url || '', tipo: r.source_type || '', at: new Date().toISOString() };
         }
         const text = textoDe(message);
         c.historial.push({ rol: 'cliente', texto: text, at: new Date().toISOString() });
@@ -159,6 +164,7 @@ async function procesarWebhook(body) {
         if (c.etapa === 'no_interesado') c.etapa = 'perfilando';
         await store.save(c);
         console.log('Mensaje de', phone, c.name, text);
+        push.avisarMensaje(store, c, text, esNuevo).catch(() => {});
         if (BOT_ON() && c.bot_activo) programar(phone);
       }
 
@@ -233,6 +239,7 @@ app.post('/api/bot/:phone', auth, async (req, res) => {
 
 // ---------- sistema de seguimiento (panel /hoy) ----------
 require('./seguimiento')(app, auth, store);
+push.montar(app, auth, store);
 
 // ---------- seguimientos y recordatorios ----------
 async function revisar() {
