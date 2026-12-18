@@ -196,6 +196,17 @@ module.exports = function montar(app, auth, store) {
 
   app.get('/hoy', (req, res) => res.sendFile(path.join(__dirname, 'hoy.html')));
 
+  // Para poder instalar el panel como app (manifest + service worker + íconos)
+  const pwa = (archivo, tipo) => (req, res) => {
+    if (tipo) res.type(tipo);
+    res.sendFile(path.join(__dirname, 'pwa', archivo));
+  };
+  app.get('/manifest.webmanifest', pwa('manifest.webmanifest', 'application/manifest+json'));
+  app.get('/sw.js', (req, res) => { res.set('Service-Worker-Allowed', '/'); pwa('sw.js', 'application/javascript')(req, res); });
+  app.get('/icon-192.png', pwa('icon-192.png'));
+  app.get('/icon-512.png', pwa('icon-512.png'));
+  app.get('/icon-maskable-512.png', pwa('icon-maskable-512.png'));
+
   app.get('/api/seguimiento/config', auth, (req, res) => {
     res.json({ etapas: ETAPAS, desarrollos: Object.keys(DESARROLLOS) });
   });
