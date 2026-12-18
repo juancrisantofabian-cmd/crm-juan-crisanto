@@ -133,6 +133,8 @@ function bloqueMas(x) {
       <button class="btn s" data-et="apartado">✍️ Apartó</button>
       <button class="btn s" data-et="cerrado">🔑 Vendido</button>
       <button class="btn s" data-et="monto_bajo">💰 Monto bajo</button>
+      <button class="btn s" data-et="credito_no_liberado">⏳ Crédito sin liberar</button>
+      <button class="btn s" data-et="no_califica">🚫 No califica</button>
       <button class="btn s" data-et="nutricion">🗓️ Lista mensual</button>
       <button class="btn s" data-et="perdido">❌ No le interesa</button>
     </div>
@@ -318,7 +320,7 @@ async function pintarPromo() {
     <label>Mensaje (usa {nombre} y se cambia por el nombre de cada cliente)</label>
     <textarea id="pt">${esc(guardado || 'Hola {nombre} 👋 este mes [promoción] en [desarrollo]. Precio desde [precio] pesos más gastos notariales. ¿Te mando la info?')}</textarea>
     <label>¿A quién?</label>
-    <div class="filters" id="pe">${Object.keys(CONF.etapas).filter((k) => !['cerrado', 'perdido'].includes(k)).map((k) => `<button data-k="${k}" class="${PROMO_ETAPAS.includes(k) ? 'on' : ''}">${esc(CONF.etapas[k].nombre)}</button>`).join('')}</div>
+    <div class="filters" id="pe">${Object.keys(CONF.etapas).filter((k) => !['cerrado', 'perdido', 'no_califica'].includes(k)).map((k) => `<button data-k="${k}" class="${PROMO_ETAPAS.includes(k) ? 'on' : ''}">${esc(CONF.etapas[k].nombre)}</button>`).join('')}</div>
     <label>Desarrollo</label><select id="pd"><option value="">Todos</option>${CONF.desarrollos.map((d) => `<option>${esc(d)}</option>`).join('')}</select>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="p7" checked style="width:auto"> No repetir a quien le mandé promo en los últimos 7 días</label>
   </div><div id="pl"></div>`;

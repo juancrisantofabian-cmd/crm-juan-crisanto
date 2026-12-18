@@ -44,6 +44,8 @@ const ETAPAS = {
   visito: { nombre: 'Ya visitó', color: '#ea580c', orden: 0 },
   apartado: { nombre: 'Apartó', color: '#16a34a', orden: 0 },
   monto_bajo: { nombre: 'Monto bajo', color: '#ca8a04', orden: 4 },
+  credito_no_liberado: { nombre: 'Crédito sin liberar', color: '#0891b2', orden: 4 },
+  no_califica: { nombre: 'No califica', color: '#b91c1c', orden: 7 },
   nutricion: { nombre: 'Lista mensual', color: '#64748b', orden: 5 },
   cerrado: { nombre: 'Vendido', color: '#0f766e', orden: 6 },
   perdido: { nombre: 'No le interesa', color: '#94a3b8', orden: 9 },
@@ -163,6 +165,46 @@ const PASOS = {
     },
     { id: 'con_quien', dia: 3, tipo: 'mensaje', titulo: '¿Ya tiene con quién unir?', texto: (x) => `${x.hola}, ¿ya tienes con quién unir tu crédito? Si me pasas su monto, te calculo cuánto les alcanzaría juntos.` },
     { id: 'a_mensual_m', dia: 10, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual' },
+  ],
+
+  credito_no_liberado: [
+    {
+      id: 'estatus', dia: 2, tipo: 'mensaje', titulo: '¿Cómo va la liberación de su crédito?',
+      tip: 'Sí tiene seguro, pero su crédito todavía no está liberado. Pregunta qué le falta y ayúdalo a destrabarlo.',
+      texto: (x) => `${x.hola} 👋 ¿cómo vas con la liberación de tu crédito? Cuéntame qué te dicen o qué es lo que te falta y te ayudo a revisarlo para que puedas avanzar con ${x.lugar}.`,
+    },
+    {
+      id: 'revisar', dia: 10, tipo: 'mensaje', titulo: 'Revisar su estatus juntos',
+      texto: (x) => `${x.hola}, ¿ya cambió algo en el estatus de tu crédito? Si quieres lo vemos juntos en una llamada de 5 minutos y te digo cuál es el siguiente paso.`,
+    },
+    {
+      id: 'llamada_cl', dia: 20, tipo: 'llamada', titulo: 'Llámale',
+      texto: (x) => `Guion: "${x.hola}, soy Juan Crisanto. ¿Cómo va tu crédito? ¿Ya te lo liberaron o qué te falta?" → Si ya está liberado, cierra con cita: "¿Sábado o domingo?" y pásalo a Nuevo o Agendó cita.`,
+    },
+    {
+      id: 'mes_cl', dia: 30, tipo: 'mensaje', titulo: 'Seguimiento del mes',
+      texto: (x) => `${x.hola}, te escribo para saber si ya quedó liberado tu crédito. En cuanto esté listo, te armo tu opción ${x.en} sin esperar.`,
+    },
+    {
+      id: 'a_mensual_cl', dia: 60, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual',
+      tip: 'Dos meses sin avance: pásalo a un mensaje al mes.',
+    },
+  ],
+
+  no_califica: [
+    {
+      id: 'explicar', dia: 3, tipo: 'mensaje', titulo: 'Explicar qué necesita para calificar',
+      tip: 'No tiene seguro ni cotiza. Dile con calma qué tendría que cambiar para poder comprar.',
+      texto: (x) => `${x.hola}, por ahora no se puede avanzar con el crédito porque no estás cotizando. Si más adelante empiezas a cotizar en un trabajo con seguro, avísame y revisamos juntos cuánto te alcanzaría. ¿Te late?`,
+    },
+    {
+      id: 'ver_cambio', dia: 60, tipo: 'mensaje', titulo: '¿Cambió su situación?',
+      texto: (x) => `${x.hola} 👋 ¿cómo vas? ¿Ya cambió tu situación de trabajo o tu seguro? Si ya cotizas, te hago el cálculo de tu monto sin compromiso.`,
+    },
+    {
+      id: 'ver_cambio2', dia: 150, tipo: 'mensaje', titulo: '¿Cambió su situación?',
+      texto: (x) => `${x.hola}, paso a saludarte. Si ya empezaste a cotizar o te cambiaste de trabajo, con gusto revisamos tu caso para ${x.lugar}.`,
+    },
   ],
 
   nutricion: [],
