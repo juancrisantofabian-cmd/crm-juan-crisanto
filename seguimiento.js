@@ -163,6 +163,14 @@ function tareasDeHoy(clientes) {
       tareas.push({ ...base, kind: 'contestar', mensaje_cliente: pend.texto, at: pend.at, prioridad: -1, atraso: 0 });
       continue; // la conversación está viva: primero contéstale, la secuencia espera
     }
+    // Conversación activa: el cliente te escribió y se queda en Hoy hasta que lo mandes a descansar
+    // (aunque ya le hayas contestado). Si vuelve a escribir después de descansar, regresa solo.
+    const act = ultimo(c, 'cliente');
+    if (act && ms(act.at) > ms(c.seg.descanso_at) && ahora - ms(act.at) < 60 * DIA && !(c.bot_activo && process.env.BOT_ACTIVO === 'true')) {
+      const resp = Math.max(ms((ultimo(c, 'asesor') || {}).at), ms((ultimo(c, 'bot') || {}).at), ms(c.seg.contestado_at));
+      tareas.push({ ...base, kind: 'activo', mensaje_cliente: act.texto, at: act.at, contestado: resp >= ms(act.at), prioridad: -0.5, atraso: 0 });
+      continue;
+    }
     // Si el cliente escribió en las últimas 24 h, la plática está viva: no le mandes secuencia encima.
     const cli = ultimo(c, 'cliente');
     if (cli && ahora - ms(cli.at) < DIA && c.seg.etapa !== 'cita') continue;
@@ -389,8 +397,9 @@ module.exports = function montar(app, auth, store) {
   // Posponer: el cliente no sale en Hoy durante N días. Si te escribe, vuelve a salir solo.
   app.post('/api/seguimiento/:phone/posponer', auth, async (req, res) => {
     const c = await uno(req, res); if (!c) return;
-    const dias = Math.max(0, Math.min(365, parseInt(req.body && req.body.dias, 10) || 0));
+    const dias = Math.max(0, Math.min(3650, parseInt(req.body && req.body.dias, 10) || 0));
     c.seg.posponer_hasta = dias ? sumarDias(hoy(), dias) : '';
+    if (dias) c.seg.descanso_at = new Date().toISOString(); // ya no sale como conversación activa hasta que escriba de nuevo
     await store.save(c);
     res.json(resumenCliente(c));
   });

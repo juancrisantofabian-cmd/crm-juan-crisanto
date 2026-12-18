@@ -136,20 +136,20 @@ function opcionesEtapa(actual) {
 
 // Posponer: el cliente deja de salir en Hoy unos días (si te escribe, vuelve a salir solo)
 function filaPosponer(x) {
-  return `<label>💤 Que no me salga en Hoy${x.posponer_hasta ? ' (ahora pospuesto hasta ' + esc(x.posponer_hasta) + ')' : ''}</label>
-    <div class="row">${[[3, '3 días'], [7, '1 semana'], [15, '2 semanas'], [30, '1 mes'], [90, '3 meses']].map(([d, t]) => `<button class="btn s" data-pos="${d}">${t}</button>`).join('')}${x.posponer_hasta ? '<button class="btn s" data-pos="0">Quitar pausa</button>' : ''}</div>`;
+  return `<label>💤 Mandar a descansar (sale de Hoy${x.posponer_hasta ? '; ahora descansa hasta ' + esc(x.posponer_hasta) : ''})</label>
+    <div class="row">${[[3650, 'Hasta que escriba'], [3, '3 días'], [7, '1 semana'], [15, '2 semanas'], [30, '1 mes']].map(([d, t]) => `<button class="btn s" data-pos="${d}">${t}</button>`).join('')}${x.posponer_hasta ? '<button class="btn s" data-pos="0">Quitar descanso</button>' : ''}</div>`;
 }
 function conectarPosponer(card, x, recargar) {
   card.querySelectorAll('[data-pos]').forEach((b) => b.onclick = async () => {
     const d = +b.dataset.pos;
     await api(`/api/seguimiento/${x.phone}/posponer`, { dias: d });
-    toast(d ? 'Pospuesto ' + b.textContent.toLowerCase() + ' 💤' : 'Pausa quitada'); recargar();
+    toast(d ? 'Mandado a descansar 💤' : 'Ya no descansa'); recargar();
   });
 }
 
 // Bloque "cambiar etapa / datos" que va en cada tarjeta
 function bloqueMas(x) {
-  return `<details class="more"><summary>Posponer · cambiar etapa · notas</summary>
+  return `<details class="more"><summary>Mandar a descansar · cambiar etapa · notas</summary>
     ${filaPosponer(x)}
     <div class="row">
       <button class="btn s" data-et="contactado">📨 Contactado</button>
@@ -238,6 +238,14 @@ function tarjeta(x, i) {
       <div class="btns"><button class="btn p" data-a="chat">Abrir chat</button><button class="btn s" data-a="contestado">Ya le contesté</button></div>
       ${bloqueMas(x)}</div>`;
   }
+  if (x.kind === 'activo') {
+    return `<div class="card" id="t${i}">${cab}
+      <div class="ttl">${x.contestado ? '✅ Ya le contestaste · esperando su respuesta' : '💬 Sin contestar'} <span class="small">(te escribió ${esc(hace(x.at))})</span></div>
+      <div class="quote">${esc(x.mensaje_cliente)}</div>
+      <div class="btns"><button class="btn p" data-a="chat">Abrir chat</button><button class="btn s" data-a="descansar">💤 Mandar a descansar</button></div>
+      <div class="restbox" style="display:none">${filaPosponer(x)}</div>
+      ${bloqueMas(x)}</div>`;
+  }
   const p = x.paso;
   let cuerpo = '', botones = '';
   if (p.tipo === 'mensaje') {
@@ -271,7 +279,8 @@ function conectarTarjeta(card, x) {
     const a = b.dataset.a;
     try {
       if (a === 'chat') { abrir(wa(x.phone)); return; }
-      if (a === 'contestado') { await api(`/api/seguimiento/${x.phone}/contestado`, {}); marcarHecha(card); return; }
+      if (a === 'contestado') { await api(`/api/seguimiento/${x.phone}/contestado`, {}); toast('Listo ✅ Se queda aquí hasta que lo mandes a descansar'); await cargarHoy(); return; }
+      if (a === 'descansar') { card.querySelector('.restbox').style.display = 'block'; b.style.display = 'none'; return; }
       if (a === 'enviar') {
         if (/\[[^\]]+\]/.test(txt.value) && !confirm('El mensaje todavía tiene [corchetes]. ¿Mandarlo así?')) return;
         abrir(wa(x.phone, txt.value)); await hecho(x.paso.id); marcarHecha(card); return;
@@ -322,7 +331,7 @@ function lista() {
       <div class="meta">${esc(telBonito(c.phone))}${c.desarrollo ? ' · ' + esc(c.desarrollo) : ''}${c.fuente ? ' · ' + esc(c.fuente) : ''}</div>
       ${(c.credito || c.monto || c.estatus_credito) ? `<div class="small">💳 ${esc([c.credito, c.monto, c.estatus_credito].filter(Boolean).join(' · '))}</div>` : ''}
       ${c.faltan && c.faltan.length ? `<div class="small">📄 Falta: ${esc(c.faltan.join(', '))}</div>` : ''}
-      ${c.posponer_hasta ? `<div class="small">💤 Pospuesto hasta ${esc(c.posponer_hasta)}</div>` : ''}
+      ${c.posponer_hasta ? `<div class="small">💤 Descansa hasta ${esc(c.posponer_hasta)}</div>` : ''}
       ${c.siguiente ? `<div class="small">Siguiente: ${esc(c.siguiente.titulo)} (${esc(c.siguiente.vence)})</div>` : ''}
       ${c.ultimo ? `<div class="small">Último ${c.ultimo.rol === 'cliente' ? 'de él' : 'tuyo'} ${esc(hace(c.ultimo.at))}: ${esc((c.ultimo.texto || '').slice(0, 80))}</div>` : ''}
     </div></div>
