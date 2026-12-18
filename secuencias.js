@@ -61,76 +61,85 @@ const PASOS = {
       texto: (x) => `${x.hola} 👋 soy Juan Crisanto, asesor certificado en productos Infonavit. Vi que te interesa ${x.lugar}. Para mandarte la opción exacta que te alcanza, ¿con qué crédito vas a comprar (Infonavit, Fovissste o bancario) y más o menos de cuánto es tu monto?`,
     },
     {
-      id: 'recorrido', dia: 1, tipo: 'mensaje', titulo: 'Recorrido + cita con 2 horarios',
+      id: 'seg3', dia: 3, tipo: 'mensaje', titulo: 'Seguimiento día 3: recorrido + cita con 2 horarios',
       tip: 'Nunca preguntes "¿cuándo puedes?". Dale dos opciones.', adjunto: 'Video del recorrido',
-      texto: (x) => `${x.nombre ? x.nombre + ', t' : 'T'}e comparto el recorrido de ${x.lugar} para que lo veas por dentro 🏡 Lo mejor es que lo conozcas en persona: ¿te queda mejor el sábado a las 11 o el domingo a las 12?`,
+      texto: (x) => `${x.hola}, te comparto el recorrido de ${x.lugar} para que lo veas por dentro 🏡 Lo mejor es conocerlo en persona: ¿te queda mejor el sábado a las 11 o el domingo a las 12?`,
     },
     {
-      id: 'testimonio', dia: 2, tipo: 'mensaje', titulo: 'Historia de un cliente que ya compró',
+      id: 'seg5', dia: 5, tipo: 'mensaje', titulo: 'Seguimiento día 5: historia de un cliente que ya compró',
       tip: 'La prueba de que alguien como él ya pudo.', adjunto: 'Foto de entrega de llaves',
-      texto: (x) => `Mira${x.nombre ? ' ' + x.nombre : ''}, él es [nombre del cliente]: compró con su crédito ${x.credito || '[tipo de crédito]'} y ya tiene las llaves de su ${x.tipo} 🔑 Si quieres, revisamos tu caso igual que el suyo. ¿Qué día te queda para vernos?`,
+      texto: (x) => `Mira${x.nombre ? ' ' + x.nombre : ''}, él es [nombre del cliente]: compró con su crédito ${x.credito || '[tipo de crédito]'} y ya tiene las llaves de su ${x.tipo} 🔑 ¿Revisamos tu caso igual que el suyo? ¿Qué día te queda para vernos?`,
     },
     {
-      id: 'urgencia', dia: 4, tipo: 'mensaje', titulo: 'Razón real para no esperar',
-      tip: 'Solo si es cierto. Cambia lo de los corchetes por el dato real.',
-      texto: (x) => `${x.hola}, te aviso porque me preguntaste: [quedan pocas unidades de ese nivel / el precio sube en enero]. ¿Te aparto una visita esta semana para que no te quedes sin opción?`,
-    },
-    {
-      id: 'llamada7', dia: 7, tipo: 'llamada', titulo: 'Llámale (no mensaje)',
+      id: 'seg7', dia: 7, tipo: 'llamada', titulo: 'Seguimiento día 7: llámale (no mensaje)',
       tip: 'Mucha gente que no contesta mensajes sí contesta el teléfono.',
       texto: (x) => `Guion: "${x.hola}, soy Juan Crisanto, te escribí por ${x.lugar}. ¿Pudiste ver la información? Para saber qué te alcanza, ¿de cuánto es tu monto de crédito?" → Cierra con cita: "¿Sábado o domingo?"`,
     },
     {
-      id: 'cierre', dia: 10, tipo: 'mensaje', titulo: 'Mensaje de cierre de ciclo',
+      id: 'seg15', dia: 15, tipo: 'mensaje', titulo: 'Seguimiento día 15: razón real para no esperar',
+      tip: 'Solo si es cierto. Cambia lo de los corchetes por el dato real.',
+      texto: (x) => `${x.hola}, te aviso porque me preguntaste: [quedan pocas unidades de ese nivel / el precio sube en enero]. ¿Te aparto una visita esta semana para que no te quedes sin opción?`,
+    },
+    {
+      id: 'seg30', dia: 30, tipo: 'mensaje', titulo: 'Seguimiento día 30: cierre de ciclo',
       tip: 'Suele ser el mensaje que más respuestas saca.',
       texto: (x) => `${x.hola}, no te quiero estar molestando 🙂 ¿Lo dejo para más adelante o seguimos viendo tu opción ${x.en}?`,
     },
-    {
-      id: 'a_mensual', dia: 15, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual',
-      tip: 'No contestó en 15 días: deja de perseguirlo y pásalo a un mensaje al mes.',
-    },
+    { id: 'a_mensual', dia: 31, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'Ya completó los seguimientos de 3, 5, 7, 15 y 30 días: un mensaje al mes.' },
   ],
 
   contactado: [
     {
-      id: 'recorrido_c', dia: 1, tipo: 'mensaje', titulo: 'Recorrido + cita con 2 horarios',
-      tip: 'Ya hablaron. Ahora llévalo a una cita: dale dos opciones, no "¿cuándo puedes?".', adjunto: 'Video del recorrido',
+      id: 'seg3', dia: 3, tipo: 'mensaje', titulo: 'Seguimiento día 3: recorrido + cita con 2 horarios',
+      tip: 'Nunca preguntes "¿cuándo puedes?". Dale dos opciones.', adjunto: 'Video del recorrido',
       texto: (x) => `${x.hola}, te comparto el recorrido de ${x.lugar} para que lo veas por dentro 🏡 Lo mejor es conocerlo en persona: ¿te queda mejor el sábado a las 11 o el domingo a las 12?`,
     },
     {
-      id: 'testimonio_c', dia: 3, tipo: 'mensaje', titulo: 'Historia de un cliente que ya compró', adjunto: 'Foto de entrega de llaves',
-      texto: (x) => `Mira${x.nombre ? ' ' + x.nombre : ''}, él es [nombre del cliente]: compró con su crédito ${x.credito || '[tipo de crédito]'} y ya tiene las llaves de su ${x.tipo} 🔑 ¿Revisamos tu caso igual que el suyo?`,
+      id: 'seg5', dia: 5, tipo: 'mensaje', titulo: 'Seguimiento día 5: historia de un cliente que ya compró',
+      tip: 'La prueba de que alguien como él ya pudo.', adjunto: 'Foto de entrega de llaves',
+      texto: (x) => `Mira${x.nombre ? ' ' + x.nombre : ''}, él es [nombre del cliente]: compró con su crédito ${x.credito || '[tipo de crédito]'} y ya tiene las llaves de su ${x.tipo} 🔑 ¿Revisamos tu caso igual que el suyo? ¿Qué día te queda para vernos?`,
     },
     {
-      id: 'llamada_c', dia: 7, tipo: 'llamada', titulo: 'Llámale (no mensaje)',
-      texto: (x) => `Guion: "${x.hola}, soy Juan Crisanto, ¿pudiste ver la información de ${x.lugar}? ¿Qué te gustaría resolver para dar el siguiente paso?" → Cierra con cita: "¿Sábado o domingo?"`,
+      id: 'seg7', dia: 7, tipo: 'llamada', titulo: 'Seguimiento día 7: llámale (no mensaje)',
+      tip: 'Mucha gente que no contesta mensajes sí contesta el teléfono.',
+      texto: (x) => `Guion: "${x.hola}, soy Juan Crisanto, te escribí por ${x.lugar}. ¿Pudiste ver la información? Para saber qué te alcanza, ¿de cuánto es tu monto de crédito?" → Cierra con cita: "¿Sábado o domingo?"`,
     },
     {
-      id: 'cierre_c', dia: 12, tipo: 'mensaje', titulo: 'Mensaje de cierre de ciclo',
+      id: 'seg15', dia: 15, tipo: 'mensaje', titulo: 'Seguimiento día 15: razón real para no esperar',
+      tip: 'Solo si es cierto. Cambia lo de los corchetes por el dato real.',
+      texto: (x) => `${x.hola}, te aviso porque me preguntaste: [quedan pocas unidades de ese nivel / el precio sube en enero]. ¿Te aparto una visita esta semana para que no te quedes sin opción?`,
+    },
+    {
+      id: 'seg30', dia: 30, tipo: 'mensaje', titulo: 'Seguimiento día 30: cierre de ciclo',
+      tip: 'Suele ser el mensaje que más respuestas saca.',
       texto: (x) => `${x.hola}, no te quiero estar molestando 🙂 ¿Lo dejo para más adelante o seguimos viendo tu opción ${x.en}?`,
     },
-    { id: 'a_mensual_c', dia: 20, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'No avanzó en 20 días: un mensaje al mes.' },
+    { id: 'a_mensual_c', dia: 31, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'Ya completó los seguimientos de 3, 5, 7, 15 y 30 días: un mensaje al mes.' },
   ],
 
   negociacion: [
     {
-      id: 'duda_n', dia: 1, tipo: 'mensaje', titulo: 'Resolver lo que lo frena',
+      id: 'seg3', dia: 3, tipo: 'mensaje', titulo: 'Seguimiento día 3: resolver lo que lo frena',
       texto: (x) => `${x.nombre ? x.nombre + ', ¿q' : '¿Q'}ué es lo que más te hace dudar: el precio, la ubicación o los trámites? Dime y lo resolvemos.`,
     },
     {
-      id: 'llamada_n', dia: 3, tipo: 'llamada', titulo: 'Llámale',
+      id: 'seg5', dia: 5, tipo: 'llamada', titulo: 'Seguimiento día 5: llámale',
       texto: (x) => `Guion: "${x.hola}, ¿cómo vas con la decisión? ¿Qué necesitas para dar el paso con ${x.lugar}?"`,
     },
     {
-      id: 'apartar_n', dia: 6, tipo: 'mensaje', titulo: 'Invitar a apartar',
+      id: 'seg7', dia: 7, tipo: 'mensaje', titulo: 'Seguimiento día 7: invitar a apartar',
       tip: 'Pon el monto real de apartado.',
       texto: (x) => `${x.nombre ? x.nombre + ', p' : 'P'}ara asegurar tu ${x.tipo} lo puedes apartar con [monto de apartado] pesos y yo me encargo de todo el trámite. ¿Lo apartamos esta semana?`,
     },
     {
-      id: 'promo_n', dia: 12, tipo: 'mensaje', titulo: 'Promoción vigente', tip: 'Solo con una promoción real.',
+      id: 'seg15', dia: 15, tipo: 'mensaje', titulo: 'Seguimiento día 15: promoción vigente', tip: 'Solo con una promoción real.',
       texto: (x) => `${x.hola}, este mes [promoción vigente] ${x.en}. ¿Te la aparto?`,
     },
-    { id: 'a_mensual_n', dia: 25, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'Un mes en negociación sin decidir.' },
+    {
+      id: 'seg30', dia: 30, tipo: 'mensaje', titulo: 'Seguimiento día 30: cierre de ciclo',
+      texto: (x) => `${x.hola}, ¿seguimos con tu opción ${x.en} o lo dejamos para más adelante? Dime con confianza y lo acomodo 🙂`,
+    },
+    { id: 'a_mensual_n', dia: 31, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'Ya completó los seguimientos de 3, 5, 7, 15 y 30 días: un mensaje al mes.' },
   ],
 
   cita: [
