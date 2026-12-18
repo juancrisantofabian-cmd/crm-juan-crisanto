@@ -13,6 +13,7 @@
 const DESARROLLOS = {
   'Paseos de Zazil': { tipo: 'casa', lugar: 'Paseos de Zazil' },
   'Privada Lavandas': { tipo: 'depa', lugar: 'Privada Lavandas' },
+  'Privadas Balam': { tipo: 'casa', lugar: 'Privadas Balam' },
   'Izamal': { tipo: 'depa', lugar: 'Residencial Izamal' },
   'Dream Lagoons': { tipo: 'depa', lugar: 'Dream Lagoons' },
   'Renta': { tipo: 'depa', lugar: 'el depa en renta' },

@@ -47,6 +47,7 @@ function adivinarDesarrollo(c) {
     .concat((c.historial || []).slice(0, 3).map((h) => h.texto)).join(' ').toLowerCase();
   if (/zazil|\bara\b/.test(txt)) return 'Paseos de Zazil';
   if (/lavanda/.test(txt)) return 'Privada Lavandas';
+  if (/balam/.test(txt)) return 'Privadas Balam';
   if (/izamal|ceiba/.test(txt)) return 'Izamal';
   if (/lagoon/.test(txt)) return 'Dream Lagoons';
   if (/renta/.test(txt)) return 'Renta';
@@ -295,6 +296,7 @@ module.exports = function montar(app, auth, store) {
     const t = String(txt || '').toLowerCase();
     if (/zazil|\bara\b/.test(t)) return 'Paseos de Zazil';
     if (/lavanda/.test(t)) return 'Privada Lavandas';
+    if (/balam/.test(t)) return 'Privadas Balam';
     if (/izamal|ceiba/.test(t)) return 'Izamal';
     if (/lagoon/.test(t)) return 'Dream Lagoons';
     if (/renta/.test(t)) return 'Renta';
