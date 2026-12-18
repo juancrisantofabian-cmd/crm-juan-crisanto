@@ -128,7 +128,9 @@ function opcionesEtapa(actual) {
 function bloqueMas(x) {
   return `<details class="more"><summary>Cambiar etapa · notas</summary>
     <div class="row">
-      <button class="btn s" data-et="cita">📅 Agendó cita</button>
+      <button class="btn s" data-et="contactado">📨 Contactado</button>
+      <button class="btn s" data-et="cita">📅 Con cita</button>
+      <button class="btn s" data-et="negociacion">🤝 Negociación</button>
       <button class="btn s" data-et="visito">🏠 Ya visitó</button>
       <button class="btn s" data-et="apartado">✍️ Apartó</button>
       <button class="btn s" data-et="cerrado">🔑 Vendido</button>
@@ -136,7 +138,7 @@ function bloqueMas(x) {
       <button class="btn s" data-et="credito_no_liberado">⏳ Crédito sin liberar</button>
       <button class="btn s" data-et="no_califica">🚫 No califica</button>
       <button class="btn s" data-et="nutricion">🗓️ Lista mensual</button>
-      <button class="btn s" data-et="perdido">❌ No le interesa</button>
+      <button class="btn s" data-et="perdido">❌ Perdido</button>
     </div>
     <div class="citabox" style="display:none"><label>Fecha y hora de la cita</label><input type="datetime-local" class="citain">
       <div class="btns"><button class="btn t citaok">Guardar cita</button></div></div>
@@ -149,7 +151,7 @@ function conectarMas(card, x, recargar) {
   card.querySelectorAll('[data-et]').forEach((b) => b.onclick = async () => {
     const et = b.dataset.et;
     if (et === 'cita') { card.querySelector('.citabox').style.display = 'block'; return; }
-    if (et === 'perdido' && !confirm('¿Marcar como "No le interesa"? Ya no te saldrá en el seguimiento.')) return;
+    if (et === 'perdido' && !confirm('¿Marcar como "Perdido"? Ya no te saldrá en el seguimiento. Lo encuentras en Clientes → Perdido.')) return;
     await api(`/api/seguimiento/${x.phone}/etapa`, { etapa: et });
     toast('Movido a ' + CONF.etapas[et].nombre); recargar();
   });

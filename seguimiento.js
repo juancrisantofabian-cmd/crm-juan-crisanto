@@ -242,7 +242,7 @@ module.exports = function montar(app, auth, store) {
       const g = grupos[k] || (grupos[k] = { ad_id: r.ad_id, anuncio: r.headline || r.body || ('Anuncio ' + (r.ad_id || '')), leads: 0, conversaron: 0, con_cita: 0, cerrados: 0, ultimo: '' });
       g.leads++;
       if ((c.historial || []).filter((h) => h.rol === 'cliente').length >= 2) g.conversaron++;
-      if (['cita', 'visito', 'cerrado'].includes(c.seg.etapa)) g.con_cita++;
+      if (['cita', 'visito', 'negociacion', 'apartado', 'cerrado'].includes(c.seg.etapa)) g.con_cita++;
       if (c.seg.etapa === 'cerrado') g.cerrados++;
       if (!g.ultimo || ms(c.created_at) > ms(g.ultimo)) g.ultimo = c.created_at;
     }
@@ -268,7 +268,7 @@ module.exports = function montar(app, auth, store) {
   // Importa clientes del CRM de la laptop. Se puede repetir sin duplicar: al que ya existe lo salta.
   //   POST /api/seguimiento/importar  { clientes: [{telefono, nombre, desarrollo, interes, fuente, etapa,
   //                                                  creado, ultimo_contacto, proxima, presupuesto, notas}] }
-  const MAPA_ETAPAS = { nuevo: 'nuevo', contactado: 'nuevo', interesado: 'nuevo', visita: 'cita', negociacion: 'visito', ganado: 'cerrado', perdido: 'perdido' };
+  const MAPA_ETAPAS = { nuevo: 'nuevo', contactado: 'contactado', interesado: 'contactado', visita: 'cita', negociacion: 'negociacion', ganado: 'cerrado', perdido: 'perdido' };
   function desarrolloDe(txt) {
     const t = String(txt || '').toLowerCase();
     if (/zazil|\bara\b/.test(t)) return 'Paseos de Zazil';
@@ -302,12 +302,12 @@ module.exports = function montar(app, auth, store) {
         else { etapa = 'nuevo'; desde = new Date().toISOString(); }
       }
       // Los que llevan más de 15 días sin movimiento van a la lista mensual, repartidos para no saturarte.
-      if (etapa === 'nuevo' && antiguedad > 15 * DIA) {
+      if ((etapa === 'nuevo' || etapa === 'contactado') && antiguedad > 15 * DIA) {
         etapa = 'nutricion';
         desde = new Date(Date.now() - (30 - 1 - (hash(phone) % 14)) * DIA).toISOString();
       }
       // Ya visitó / vendido hace mucho: que no te caigan todos los pendientes el mismo día.
-      if ((etapa === 'visito' || etapa === 'cerrado') && antiguedad > 10 * DIA) {
+      if ((etapa === 'visito' || etapa === 'negociacion' || etapa === 'cerrado') && antiguedad > 10 * DIA) {
         desde = new Date(Date.now() - (hash(phone) % 10) * DIA).toISOString();
       }
       const nombre = String(x.nombre || '').slice(0, 120);

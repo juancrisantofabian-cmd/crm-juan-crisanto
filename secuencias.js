@@ -40,6 +40,8 @@ function ctx(c) {
 
 const ETAPAS = {
   nuevo: { nombre: 'Nuevo', color: '#2563eb', orden: 3 },
+  contactado: { nombre: 'Contactado', color: '#0ea5e9', orden: 3 },
+  negociacion: { nombre: 'Negociación', color: '#f59e0b', orden: 0 },
   cita: { nombre: 'Cita agendada', color: '#9333ea', orden: 1 },
   visito: { nombre: 'Ya visitó', color: '#ea580c', orden: 0 },
   apartado: { nombre: 'Apartó', color: '#16a34a', orden: 0 },
@@ -48,7 +50,7 @@ const ETAPAS = {
   no_califica: { nombre: 'No califica', color: '#b91c1c', orden: 7 },
   nutricion: { nombre: 'Lista mensual', color: '#64748b', orden: 5 },
   cerrado: { nombre: 'Vendido', color: '#0f766e', orden: 6 },
-  perdido: { nombre: 'No le interesa', color: '#94a3b8', orden: 9 },
+  perdido: { nombre: 'Perdido', color: '#94a3b8', orden: 9 },
 };
 
 const PASOS = {
@@ -87,6 +89,48 @@ const PASOS = {
       id: 'a_mensual', dia: 15, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual',
       tip: 'No contestó en 15 días: deja de perseguirlo y pásalo a un mensaje al mes.',
     },
+  ],
+
+  contactado: [
+    {
+      id: 'recorrido_c', dia: 1, tipo: 'mensaje', titulo: 'Recorrido + cita con 2 horarios',
+      tip: 'Ya hablaron. Ahora llévalo a una cita: dale dos opciones, no "¿cuándo puedes?".', adjunto: 'Video del recorrido',
+      texto: (x) => `${x.hola}, te comparto el recorrido de ${x.lugar} para que lo veas por dentro 🏡 Lo mejor es conocerlo en persona: ¿te queda mejor el sábado a las 11 o el domingo a las 12?`,
+    },
+    {
+      id: 'testimonio_c', dia: 3, tipo: 'mensaje', titulo: 'Historia de un cliente que ya compró', adjunto: 'Foto de entrega de llaves',
+      texto: (x) => `Mira${x.nombre ? ' ' + x.nombre : ''}, él es [nombre del cliente]: compró con su crédito ${x.credito || '[tipo de crédito]'} y ya tiene las llaves de su ${x.tipo} 🔑 ¿Revisamos tu caso igual que el suyo?`,
+    },
+    {
+      id: 'llamada_c', dia: 7, tipo: 'llamada', titulo: 'Llámale (no mensaje)',
+      texto: (x) => `Guion: "${x.hola}, soy Juan Crisanto, ¿pudiste ver la información de ${x.lugar}? ¿Qué te gustaría resolver para dar el siguiente paso?" → Cierra con cita: "¿Sábado o domingo?"`,
+    },
+    {
+      id: 'cierre_c', dia: 12, tipo: 'mensaje', titulo: 'Mensaje de cierre de ciclo',
+      texto: (x) => `${x.hola}, no te quiero estar molestando 🙂 ¿Lo dejo para más adelante o seguimos viendo tu opción ${x.en}?`,
+    },
+    { id: 'a_mensual_c', dia: 20, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'No avanzó en 20 días: un mensaje al mes.' },
+  ],
+
+  negociacion: [
+    {
+      id: 'duda_n', dia: 1, tipo: 'mensaje', titulo: 'Resolver lo que lo frena',
+      texto: (x) => `${x.nombre ? x.nombre + ', ¿q' : '¿Q'}ué es lo que más te hace dudar: el precio, la ubicación o los trámites? Dime y lo resolvemos.`,
+    },
+    {
+      id: 'llamada_n', dia: 3, tipo: 'llamada', titulo: 'Llámale',
+      texto: (x) => `Guion: "${x.hola}, ¿cómo vas con la decisión? ¿Qué necesitas para dar el paso con ${x.lugar}?"`,
+    },
+    {
+      id: 'apartar_n', dia: 6, tipo: 'mensaje', titulo: 'Invitar a apartar',
+      tip: 'Pon el monto real de apartado.',
+      texto: (x) => `${x.nombre ? x.nombre + ', p' : 'P'}ara asegurar tu ${x.tipo} lo puedes apartar con [monto de apartado] pesos y yo me encargo de todo el trámite. ¿Lo apartamos esta semana?`,
+    },
+    {
+      id: 'promo_n', dia: 12, tipo: 'mensaje', titulo: 'Promoción vigente', tip: 'Solo con una promoción real.',
+      texto: (x) => `${x.hola}, este mes [promoción vigente] ${x.en}. ¿Te la aparto?`,
+    },
+    { id: 'a_mensual_n', dia: 25, tipo: 'mover', destino: 'nutricion', titulo: 'Pasar a lista mensual', tip: 'Un mes en negociación sin decidir.' },
   ],
 
   cita: [
