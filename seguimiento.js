@@ -220,7 +220,7 @@ module.exports = function montar(app, auth, store) {
     return c;
   }
 
-  app.get('/hoy', (req, res) => res.sendFile(path.join(__dirname, 'hoy.html')));
+  app.get('/hoy', (req, res) => { res.set('Cache-Control', 'no-store'); res.sendFile(path.join(__dirname, 'hoy.html')); });
 
   // Para poder instalar el panel como app (manifest + service worker + íconos)
   const pwa = (archivo, tipo) => (req, res) => {

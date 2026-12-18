@@ -515,6 +515,20 @@ async function iniciar() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && vista === 'hoy' && KEY) cargarHoy().catch(() => {}); });
 iniciar();
+
+// Si la app se quedó abierta con una versión vieja, al volver a verla se actualiza sola
+let _huella = null;
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') return;
+  try {
+    const t = await (await fetch('/hoy', { cache: 'no-store' })).text();
+    const hu = t.length + ':' + t.slice(-200);
+    if (_huella && _huella !== hu) { location.reload(); return; }
+    _huella = hu;
+  } catch (e) {}
+  if (vista === 'hoy' && typeof cargarHoy === 'function' && DATA) cargarHoy().catch(() => {});
+});
+fetch('/hoy', { cache: 'no-store' }).then((r) => r.text()).then((t) => { _huella = t.length + ':' + t.slice(-200); }).catch(() => {});
 </script>
 </body>
 </html>
