@@ -175,6 +175,8 @@ function bloqueMas(x) {
 
 function conectarMas(card, x, recargar) {
   conectarPosponer(card, x, recargar);
+  const dr = card.querySelector('.des-rapido');
+  if (dr) dr.onchange = async () => { await api(`/api/seguimiento/${x.phone}/datos`, { desarrollo: dr.value }); toast(dr.value ? 'Desarrollo: ' + dr.value : 'Sin desarrollo'); recargar(); };
   card.querySelectorAll('[data-et]').forEach((b) => b.onclick = async () => {
     const et = b.dataset.et;
     if (et === 'cita') { card.querySelector('.citabox').style.display = 'block'; return; }
@@ -248,7 +250,7 @@ function pintarHoy() {
 function tarjeta(x, i) {
   const cab = `<div class="top"><span class="nm">${x.no_leido ? '🔴 ' : ''}${esc(x.nombre || telBonito(x.phone))}</span>${chip(x)}
     ${x.atraso > 0 ? `<span class="late">⏰ atrasado ${x.atraso} día${x.atraso === 1 ? '' : 's'}</span>` : ''}</div>
-    <div class="meta">${esc(telBonito(x.phone))}${x.desarrollo ? ' · ' + esc(x.desarrollo) : ''}${x.cita && x.etapa === 'cita' ? ' · Cita: ' + esc(fechaCorta(x.cita)) : ''}</div>
+    <div class="meta">${esc(telBonito(x.phone))} · <select class="des-rapido" style="font-size:13px;padding:2px 4px;border:1px solid ${x.desarrollo ? '#cbd5e1' : '#f59e0b'};border-radius:6px;background:${x.desarrollo ? '#fff' : '#fffbeb'}"><option value="">🏘️ ${x.desarrollo ? 'Sin desarrollo' : 'Elegir desarrollo'}</option>${CONF.desarrollos.map((d) => `<option ${d === x.desarrollo ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>${x.cita && x.etapa === 'cita' ? ' · Cita: ' + esc(fechaCorta(x.cita)) : ''}</div>
     ${x.notas ? `<div class="meta">📝 ${esc(x.notas)}</div>` : ''}
     ${x.anuncio ? `<div class="meta">📣 ${esc(x.anuncio)}</div>` : ''}
     ${(x.credito || x.monto || x.estatus_credito) ? `<div class="meta">💳 ${esc([x.credito, x.monto, x.estatus_credito].filter(Boolean).join(' · '))}</div>` : ''}
@@ -354,7 +356,7 @@ function lista() {
   const ls = CLIENTES.filter((c) => (filtro === 'todos' || c.etapa === filtro) && coincideDes(c.desarrollo) && (!q || (c.nombre || '').toLowerCase().includes(q) || c.phone.includes(q.replace(/\D/g, '') || '~')));
   $('#lista').innerHTML = ls.slice(0, 200).map((c, i) => `<div class="card" id="c${i}">
     <div class="li"><div><div class="top"><span class="nm">${esc(c.nombre || telBonito(c.phone))}</span>${chip(c)}</div>
-      <div class="meta">${esc(telBonito(c.phone))}${c.desarrollo ? ' · ' + esc(c.desarrollo) : ''}${c.fuente ? ' · ' + esc(c.fuente) : ''}</div>
+      <div class="meta">${esc(telBonito(c.phone))} · <select class="des-rapido" style="font-size:13px;padding:2px 4px;border:1px solid ${c.desarrollo ? '#cbd5e1' : '#f59e0b'};border-radius:6px;background:${c.desarrollo ? '#fff' : '#fffbeb'}"><option value="">🏘️ ${c.desarrollo ? 'Sin desarrollo' : 'Elegir desarrollo'}</option>${CONF.desarrollos.map((d) => `<option ${d === c.desarrollo ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>${c.fuente ? ' · ' + esc(c.fuente) : ''}</div>
       ${(c.credito || c.monto || c.estatus_credito) ? `<div class="small">💳 ${esc([c.credito, c.monto, c.estatus_credito].filter(Boolean).join(' · '))}</div>` : ''}
       ${c.faltan && c.faltan.length ? `<div class="small">📄 Falta: ${esc(c.faltan.join(', '))}</div>` : ''}
       ${c.posponer_hasta ? `<div class="small">💤 Descansa hasta ${esc(c.posponer_hasta)}</div>` : ''}
@@ -378,6 +380,8 @@ function lista() {
   ls.slice(0, 200).forEach((c, i) => {
     const el = $('#c' + i);
     conectarPosponer(el, c, cargarClientes);
+    const dr = el.querySelector('.des-rapido');
+    dr.onchange = async () => { await api(`/api/seguimiento/${c.phone}/datos`, { desarrollo: dr.value }); toast(dr.value ? 'Desarrollo: ' + dr.value : 'Sin desarrollo'); cargarClientes(); };
     el.querySelector('.f-et').onchange = (e) => el.querySelector('.f-citabox').style.display = e.target.value === 'cita' ? 'block' : 'none';
     el.querySelector('.f-wa').onclick = () => abrir(wa(c.phone));
     el.querySelector('.f-tel').onclick = () => location.href = 'tel:+52' + tel10(c.phone);
