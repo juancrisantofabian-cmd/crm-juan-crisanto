@@ -216,28 +216,47 @@ function conectarMas(card, x, recargar) {
   if (gn) gn.onclick = async () => { await api(`/api/seguimiento/${x.phone}/datos`, { notas: card.querySelector('.notas').value }); toast('Notas guardadas'); };
 }
 
-// ---------------- filtro por origen (anuncios) y por periodo ----------------
-try { fOrigen = localStorage.getItem('fOrigen') || 'todos'; fPeriodo = localStorage.getItem('fPeriodo') || 'todos'; } catch (e) {}
+// ---------------- filtro por origen (anuncios) y por fechas ----------------
+let fDesde = '', fHasta = '';
+try { fOrigen = localStorage.getItem('fOrigen') || 'todos'; fPeriodo = localStorage.getItem('fPeriodo') || 'todos'; fDesde = localStorage.getItem('fDesde') || ''; fHasta = localStorage.getItem('fHasta') || ''; } catch (e) {}
 const ymd = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/Cancun' });
+const sumaDia = (f, n) => { const [y, m, d] = f.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+// Devuelve [desde, hasta] (YYYY-MM-DD) del periodo elegido, o null si es "siempre"
+function rangoPeriodo() {
+  const hoyY = ymd(Date.now());
+  if (fPeriodo === 'todos') return null;
+  if (fPeriodo === 'hoy') return [hoyY, hoyY];
+  if (fPeriodo === 'ayer') { const a = sumaDia(hoyY, -1); return [a, a]; }
+  if (fPeriodo === 'mes') return [hoyY.slice(0, 8) + '01', hoyY];
+  if (fPeriodo === 'mespasado') { const ini = sumaDia(hoyY.slice(0, 8) + '01', -1); return [ini.slice(0, 8) + '01', ini]; }
+  if (fPeriodo === 'rango') { if (!fDesde && !fHasta) return null; const d = fDesde || fHasta; return [d, fHasta || d]; }
+  return [sumaDia(hoyY, -(+fPeriodo - 1)), hoyY]; // últimos N días contando hoy
+}
 function pasaOP(x) {
   if (fOrigen === 'anuncios' && !x.de_anuncio) return false;
-  if (fPeriodo === 'todos') return true;
+  const r = rangoPeriodo();
+  if (!r) return true;
   if (!x.creado) return false;
-  const dias = (Date.now() - new Date(x.creado).getTime()) / 864e5;
-  if (fPeriodo === 'hoy') return ymd(x.creado) === ymd(Date.now());
-  return dias <= +fPeriodo;
+  const f = ymd(x.creado);
+  return f >= r[0] && f <= r[1];
 }
-function barraOP(recargar) {
+function barraOP() {
   const o = (k, t) => `<button data-o="${k}" class="${fOrigen === k ? 'on' : ''}">${t}</button>`;
   const q = (k, t) => `<button data-p="${k}" class="${fPeriodo === k ? 'on' : ''}">${t}</button>`;
-  return `<div class="filters" id="fop">${o('todos', 'Todos')}${o('anuncios', '📣 Solo anuncios')}<span style="width:8px"></span>${q('todos', 'Siempre')}${q('hoy', 'Hoy')}${q('7', '7 días')}${q('14', '2 semanas')}${q('30', '1 mes')}</div>`;
+  const en = fPeriodo === 'rango';
+  return `<div class="filters" id="fop">${o('todos', 'Todos')}${o('anuncios', '📣 Solo anuncios')}</div>
+    <div class="filters" id="fper">${q('todos', 'Siempre')}${q('hoy', 'Hoy')}${q('ayer', 'Ayer')}${q('3', '3 días')}${q('7', '7 días')}${q('14', '2 semanas')}${q('30', '30 días')}${q('90', '3 meses')}${q('mes', 'Este mes')}${q('mespasado', 'Mes pasado')}</div>
+    <div class="card" style="padding:8px 10px;${en ? 'border:2px solid #0b7a75' : ''}"><div class="small" style="margin-bottom:4px">📅 Llegaron entre estas fechas (para un solo día, deja "Hasta" vacío):</div>
+      <div style="display:flex;gap:6px;align-items:center"><input type="date" id="fdesde" value="${esc(fDesde)}" style="flex:1"><span>a</span><input type="date" id="fhasta" value="${esc(fHasta)}" style="flex:1"><button class="btn s" id="flimpiar" style="padding:6px 9px">✕</button></div></div>`;
 }
 function conectarOP(recargar) {
-  document.querySelectorAll('#fop button').forEach((b) => b.onclick = () => {
-    if (b.dataset.o) fOrigen = b.dataset.o; else fPeriodo = b.dataset.p;
-    try { localStorage.setItem('fOrigen', fOrigen); localStorage.setItem('fPeriodo', fPeriodo); } catch (e) {}
-    recargar();
-  });
+  const guardar = () => { try { localStorage.setItem('fOrigen', fOrigen); localStorage.setItem('fPeriodo', fPeriodo); localStorage.setItem('fDesde', fDesde); localStorage.setItem('fHasta', fHasta); } catch (e) {} recargar(); };
+  document.querySelectorAll('#fop button').forEach((b) => b.onclick = () => { fOrigen = b.dataset.o; guardar(); });
+  document.querySelectorAll('#fper button').forEach((b) => b.onclick = () => { fPeriodo = b.dataset.p; guardar(); });
+  const d = document.getElementById('fdesde'), hh = document.getElementById('fhasta');
+  const cambio = () => { fDesde = d.value; fHasta = hh.value; fPeriodo = (fDesde || fHasta) ? 'rango' : 'todos'; guardar(); };
+  if (d) d.onchange = cambio; if (hh) hh.onchange = cambio;
+  const lim = document.getElementById('flimpiar'); if (lim) lim.onclick = () => { fDesde = ''; fHasta = ''; fPeriodo = 'todos'; guardar(); };
 }
 
 // ---------------- filtro por desarrollo ----------------
