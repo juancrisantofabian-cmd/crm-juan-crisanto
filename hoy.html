@@ -97,7 +97,22 @@ try { KEY = localStorage.getItem('crm_key') || ''; } catch (e) {}
 const urlKey = new URLSearchParams(location.search).get('key');
 if (urlKey) { KEY = urlKey; try { localStorage.setItem('crm_key', KEY); } catch (e) {} history.replaceState(null, '', location.pathname); }
 
-let CONF = { etapas: {}, desarrollos: [] };
+let CONF = { etapas: {}, desarrollos: [], envios: {} };
+// Fila "📤 Ya envié": un toque marca lo que ya le mandaste al cliente
+function filaEnvios(x) {
+  const e = x.enviado || [];
+  return `<div class="envios" style="margin:6px 0"><div class="small" style="margin-bottom:3px">📤 Ya le envié:</div><div style="display:flex;flex-wrap:wrap;gap:5px">${Object.entries(CONF.envios || {}).map(([k, t]) => { const on = e.includes(k); return `<button class="btn s" data-env="${k}" style="padding:4px 9px;font-size:12px;${on ? 'background:#0b7a75;color:#fff;border-color:#0b7a75' : ''}">${on ? '✓ ' : ''}${esc(t)}</button>`; }).join('')}</div></div>`;
+}
+function conectarEnvios(card, x) {
+  card.querySelectorAll('[data-env]').forEach((b) => b.onclick = async () => {
+    const k = b.dataset.env; const e = x.enviado || (x.enviado = []); const on = !e.includes(k);
+    b.disabled = true;
+    try { await api(`/api/seguimiento/${x.phone}/enviado`, { clave: k, valor: on }); } catch (err) { b.disabled = false; return toast('No se pudo guardar'); }
+    if (on) e.push(k); else e.splice(e.indexOf(k), 1);
+    b.disabled = false; b.textContent = (on ? '✓ ' : '') + CONF.envios[k];
+    b.style.cssText = 'padding:4px 9px;font-size:12px;' + (on ? 'background:#0b7a75;color:#fff;border-color:#0b7a75' : '');
+  });
+}
 let DATA = null, CLIENTES = null, vista = 'hoy', filtro = 'todos', filtroDes = 'todos', soloNoLeidos = false, hechosHoy = 0;
 
 function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2200); }
@@ -175,6 +190,7 @@ function bloqueMas(x) {
 
 function conectarMas(card, x, recargar) {
   conectarPosponer(card, x, recargar);
+  conectarEnvios(card, x);
   const dr = card.querySelector('.des-rapido');
   if (dr) dr.onchange = async () => { await api(`/api/seguimiento/${x.phone}/datos`, { desarrollo: dr.value }); toast(dr.value ? 'Desarrollo: ' + dr.value : 'Sin desarrollo'); recargar(); };
   card.querySelectorAll('[data-et]').forEach((b) => b.onclick = async () => {
@@ -254,7 +270,8 @@ function tarjeta(x, i) {
     ${x.notas ? `<div class="meta">📝 ${esc(x.notas)}</div>` : ''}
     ${x.anuncio ? `<div class="meta">📣 ${esc(x.anuncio)}</div>` : ''}
     ${(x.credito || x.monto || x.estatus_credito) ? `<div class="meta">💳 ${esc([x.credito, x.monto, x.estatus_credito].filter(Boolean).join(' · '))}</div>` : ''}
-    ${x.faltan && x.faltan.length ? `<div class="meta">📄 Falta: ${esc(x.faltan.join(', '))}</div>` : ''}`;
+    ${x.faltan && x.faltan.length ? `<div class="meta">📄 Falta: ${esc(x.faltan.join(', '))}</div>` : ''}
+    ${filaEnvios(x)}`;
   if (x.kind === 'contestar') {
     return `<div class="card" id="t${i}">${cab}
       <div class="ttl">💬 Te escribió ${esc(hace(x.at))} y no le has contestado</div>
@@ -359,6 +376,7 @@ function lista() {
       <div class="meta">${esc(telBonito(c.phone))} · <select class="des-rapido" style="font-size:13px;padding:2px 4px;border:1px solid ${c.desarrollo ? '#cbd5e1' : '#f59e0b'};border-radius:6px;background:${c.desarrollo ? '#fff' : '#fffbeb'}"><option value="">🏘️ ${c.desarrollo ? 'Sin desarrollo' : 'Elegir desarrollo'}</option>${CONF.desarrollos.map((d) => `<option ${d === c.desarrollo ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>${c.fuente ? ' · ' + esc(c.fuente) : ''}</div>
       ${(c.credito || c.monto || c.estatus_credito) ? `<div class="small">💳 ${esc([c.credito, c.monto, c.estatus_credito].filter(Boolean).join(' · '))}</div>` : ''}
       ${c.faltan && c.faltan.length ? `<div class="small">📄 Falta: ${esc(c.faltan.join(', '))}</div>` : ''}
+      ${filaEnvios(c)}
       ${c.posponer_hasta ? `<div class="small">💤 Descansa hasta ${esc(c.posponer_hasta)}</div>` : ''}
       ${c.siguiente ? `<div class="small">Siguiente: ${esc(c.siguiente.titulo)} (${esc(c.siguiente.vence)})</div>` : ''}
       ${c.ultimo ? `<div class="small">Último ${c.ultimo.rol === 'cliente' ? 'de él' : 'tuyo'} ${esc(hace(c.ultimo.at))}: ${esc((c.ultimo.texto || '').slice(0, 80))}</div>` : ''}
@@ -380,6 +398,7 @@ function lista() {
   ls.slice(0, 200).forEach((c, i) => {
     const el = $('#c' + i);
     conectarPosponer(el, c, cargarClientes);
+    conectarEnvios(el, c);
     const dr = el.querySelector('.des-rapido');
     dr.onchange = async () => { await api(`/api/seguimiento/${c.phone}/datos`, { desarrollo: dr.value }); toast(dr.value ? 'Desarrollo: ' + dr.value : 'Sin desarrollo'); cargarClientes(); };
     el.querySelector('.f-et').onchange = (e) => el.querySelector('.f-citabox').style.display = e.target.value === 'cita' ? 'block' : 'none';

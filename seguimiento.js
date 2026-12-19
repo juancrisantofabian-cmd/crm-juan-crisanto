@@ -126,6 +126,9 @@ function pendienteDeContestar(c) {
 
 // Ficha de crédito: documentos que se piden y estatus del crédito
 const DOCS = { ine: 'INE', curp: 'CURP', acta: 'Acta de nacimiento', domicilio: 'Comprobante de domicilio', nss: 'NSS / precalificación', fiscal: 'Constancia fiscal', estados: 'Estados de cuenta' };
+// Información que ya le mandaste al cliente (se marca con un toque en su tarjeta)
+const ENVIOS = { info: 'Información digital', fotos: 'Fotos', videos: 'Videos', ubicacion: 'Ubicación', cotizacion: 'Cotización', requisitos: 'Requisitos de crédito', recorrido: 'Recorrido virtual' };
+const listaEnvios = (c) => Object.keys(ENVIOS).filter((k) => c.seg && c.seg.enviado && c.seg.enviado[k]);
 const ESTATUS_CREDITO = ['Sin calificar', 'Precalificado', 'En trámite', 'Liberado', 'Sin liberar', 'Rechazado'];
 const TIPOS_CREDITO = ['Infonavit', 'Fovissste', 'Bancario', 'Cofinavit', 'Contado'];
 function faltan(c) {
@@ -157,6 +160,7 @@ function tareasDeHoy(clientes) {
       etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
       desarrollo: c.seg.desarrollo, notas: c.seg.notas, cita: c.seg.cita,
       credito: c.seg.credito || '', monto: c.seg.monto || '', estatus_credito: c.seg.estatus_credito || '', faltan: faltan(c),
+      enviado: listaEnvios(c),
       anuncio: (c.referral && (c.referral.headline || c.referral.body)) || '',
       no_leido: (() => { const u = ultimo(c, 'cliente'); return !!u && ms(u.at) > ms(c.seg.visto_at); })(),
     };
@@ -197,7 +201,7 @@ function resumenCliente(c) {
     etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
     desarrollo: c.seg.desarrollo, credito: c.seg.credito || (c.perfil && c.perfil.credito) || '',
     monto: c.seg.monto, notas: c.seg.notas, cita: c.seg.cita, fuente: c.source,
-    estatus_credito: c.seg.estatus_credito || '', docs: c.seg.docs || null, faltan: faltan(c), anuncio: c.anuncio, referral: c.referral || null,
+    estatus_credito: c.seg.estatus_credito || '', enviado: listaEnvios(c), docs: c.seg.docs || null, faltan: faltan(c), anuncio: c.anuncio, referral: c.referral || null,
     creado: c.created_at, desde: c.seg.desde, posponer_hasta: (c.seg.posponer_hasta && c.seg.posponer_hasta > hoy()) ? c.seg.posponer_hasta : '',
     siguiente: sig ? { titulo: sig.paso.titulo, vence: sig.vence } : null,
     ultimo: ult ? { rol: ult.rol, texto: ult.texto, at: ult.at } : null,
@@ -235,7 +239,7 @@ module.exports = function montar(app, auth, store) {
   app.get('/icon-maskable-512.png', pwa('icon-maskable-512.png'));
 
   app.get('/api/seguimiento/config', auth, (req, res) => {
-    res.json({ etapas: ETAPAS, desarrollos: Object.keys(DESARROLLOS), docs: DOCS, estatus_credito: ESTATUS_CREDITO, tipos_credito: TIPOS_CREDITO });
+    res.json({ etapas: ETAPAS, desarrollos: Object.keys(DESARROLLOS), docs: DOCS, estatus_credito: ESTATUS_CREDITO, tipos_credito: TIPOS_CREDITO, envios: ENVIOS });
   });
 
   app.get('/api/seguimiento/hoy', auth, async (req, res) => {
@@ -448,6 +452,17 @@ module.exports = function montar(app, auth, store) {
     if (b.docs && typeof b.docs === 'object') { c.seg.docs = {}; for (const k of Object.keys(DOCS)) c.seg.docs[k] = !!b.docs[k]; }
     await store.save(c);
     res.json(resumenCliente(c));
+  });
+
+  // Marca/desmarca lo que ya le enviaste: {clave:'fotos', valor:true}
+  app.post('/api/seguimiento/:phone/enviado', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    const k = String((req.body && req.body.clave) || '');
+    if (!ENVIOS[k]) return res.status(400).json({ error: 'Clave inválida' });
+    c.seg.enviado = c.seg.enviado || {};
+    if (req.body.valor === false) delete c.seg.enviado[k]; else c.seg.enviado[k] = new Date().toISOString();
+    await store.save(c);
+    res.json({ enviado: listaEnvios(c) });
   });
 
   app.post('/api/seguimiento/:phone/promo', auth, async (req, res) => {
