@@ -101,7 +101,10 @@ let CONF = { etapas: {}, desarrollos: [], envios: {} };
 // Fila "📤 Ya envié": un toque marca lo que ya le mandaste al cliente
 function filaEnvios(x) {
   const e = x.enviado || [];
-  return `<div class="envios" style="margin:6px 0"><div class="small" style="margin-bottom:3px">📤 Ya le envié:</div><div style="display:flex;flex-wrap:wrap;gap:5px">${Object.entries(CONF.envios || {}).map(([k, t]) => { const on = e.includes(k); return `<button class="btn s" data-env="${k}" style="padding:4px 9px;font-size:12px;${on ? 'background:#0b7a75;color:#fff;border-color:#0b7a75' : ''}">${on ? '✓ ' : ''}${esc(t)}</button>`; }).join('')}</div></div>`;
+  const botones = Object.entries(CONF.envios || {}).map(([k, t]) => { const on = e.includes(k); return `<button class="btn s" data-env="${k}" style="padding:4px 9px;font-size:12px;${on ? 'background:#0b7a75;color:#fff;border-color:#0b7a75' : ''}">${on ? '✓ ' : ''}${esc(t)}</button>`; }).join('');
+  const res = e.length ? '📤 Enviado: ' + e.map((k) => CONF.envios[k]).join(', ') : '📤 Marcar lo que ya le envié (opcional)';
+  // Cerrado por defecto: solo se abre si quieres marcar algo. Si ya tiene marcas, se ve el resumen.
+  return `<details class="envios" style="margin:6px 0"><summary class="small env-res" style="cursor:pointer;color:${e.length ? '#0b7a75' : '#64748b'};font-weight:${e.length ? '600' : '400'}">${esc(res)}</summary><div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px">${botones}</div></details>`;
 }
 function conectarEnvios(card, x) {
   card.querySelectorAll('[data-env]').forEach((b) => b.onclick = async () => {
@@ -110,6 +113,8 @@ function conectarEnvios(card, x) {
     try { await api(`/api/seguimiento/${x.phone}/enviado`, { clave: k, valor: on }); } catch (err) { b.disabled = false; return toast('No se pudo guardar'); }
     if (on) e.push(k); else e.splice(e.indexOf(k), 1);
     b.disabled = false; b.textContent = (on ? '✓ ' : '') + CONF.envios[k];
+    const rs = card.querySelector('.env-res');
+    if (rs) { rs.textContent = e.length ? '📤 Enviado: ' + e.map((q) => CONF.envios[q]).join(', ') : '📤 Marcar lo que ya le envié (opcional)'; rs.style.color = e.length ? '#0b7a75' : '#64748b'; rs.style.fontWeight = e.length ? '600' : '400'; }
     b.style.cssText = 'padding:4px 9px;font-size:12px;' + (on ? 'background:#0b7a75;color:#fff;border-color:#0b7a75' : '');
   });
 }
