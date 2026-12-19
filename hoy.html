@@ -118,7 +118,7 @@ function conectarEnvios(card, x) {
     b.style.cssText = 'padding:4px 9px;font-size:12px;' + (on ? 'background:#0b7a75;color:#fff;border-color:#0b7a75' : '');
   });
 }
-let DATA = null, CLIENTES = null, vista = 'hoy', filtro = 'todos', filtroDes = 'todos', soloNoLeidos = false, hechosHoy = 0;
+let DATA = null, CLIENTES = null, vista = 'hoy', filtro = 'todos', filtroDes = 'todos', soloNoLeidos = false, fOrigen = 'todos', fPeriodo = 'todos', hechosHoy = 0;
 
 function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2200); }
 
@@ -216,6 +216,30 @@ function conectarMas(card, x, recargar) {
   if (gn) gn.onclick = async () => { await api(`/api/seguimiento/${x.phone}/datos`, { notas: card.querySelector('.notas').value }); toast('Notas guardadas'); };
 }
 
+// ---------------- filtro por origen (anuncios) y por periodo ----------------
+try { fOrigen = localStorage.getItem('fOrigen') || 'todos'; fPeriodo = localStorage.getItem('fPeriodo') || 'todos'; } catch (e) {}
+const ymd = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/Cancun' });
+function pasaOP(x) {
+  if (fOrigen === 'anuncios' && !x.de_anuncio) return false;
+  if (fPeriodo === 'todos') return true;
+  if (!x.creado) return false;
+  const dias = (Date.now() - new Date(x.creado).getTime()) / 864e5;
+  if (fPeriodo === 'hoy') return ymd(x.creado) === ymd(Date.now());
+  return dias <= +fPeriodo;
+}
+function barraOP(recargar) {
+  const o = (k, t) => `<button data-o="${k}" class="${fOrigen === k ? 'on' : ''}">${t}</button>`;
+  const q = (k, t) => `<button data-p="${k}" class="${fPeriodo === k ? 'on' : ''}">${t}</button>`;
+  return `<div class="filters" id="fop">${o('todos', 'Todos')}${o('anuncios', '📣 Solo anuncios')}<span style="width:8px"></span>${q('todos', 'Siempre')}${q('hoy', 'Hoy')}${q('7', '7 días')}${q('14', '2 semanas')}${q('30', '1 mes')}</div>`;
+}
+function conectarOP(recargar) {
+  document.querySelectorAll('#fop button').forEach((b) => b.onclick = () => {
+    if (b.dataset.o) fOrigen = b.dataset.o; else fPeriodo = b.dataset.p;
+    try { localStorage.setItem('fOrigen', fOrigen); localStorage.setItem('fPeriodo', fPeriodo); } catch (e) {}
+    recargar();
+  });
+}
+
 // ---------------- filtro por desarrollo ----------------
 const coincideDes = (d) => filtroDes === 'todos' || (filtroDes === '_sin' ? !d : d === filtroDes);
 function chipsDes(items) {
@@ -250,7 +274,8 @@ function conectarStats() {
 }
 
 function pintarHoy() {
-  const t = DATA.tareas.filter((x) => coincideDes(x.desarrollo) && (!soloNoLeidos || x.no_leido));
+  const base = DATA.tareas.filter(pasaOP);
+  const t = base.filter((x) => coincideDes(x.desarrollo) && (!soloNoLeidos || x.no_leido));
   const total = t.length + hechosHoy;
   const d = new Date().toLocaleDateString('es-MX', { timeZone: 'America/Cancun', weekday: 'long', day: 'numeric', month: 'long' });
   $('#h1').textContent = 'Hoy · ' + d;
@@ -259,12 +284,12 @@ function pintarHoy() {
   const pe = DATA.por_etapa || {};
   const stats = etapasOrdenadas().filter((k) => pe[k]).map((k) => `<div class="stat" data-ir="${k}" style="border-left:4px solid ${CONF.etapas[k].color}"><b>${pe[k]}</b>${esc(CONF.etapas[k].nombre)}</div>`).join('');
   if (!t.length) {
-    $('#main').innerHTML = barraNoLeidos(DATA.tareas) + chipsDes(DATA.tareas) + `<div class="stats">${stats}</div><div class="empty"><b>🎉</b>No tienes pendientes${filtroDes === 'todos' ? ' por hoy' : ' en este desarrollo'}.<br>Si te llegó un cliente por otro lado, dalo de alta en ➕ Nuevo.</div>`;
-    conectarStats(); conectarDes(pintarHoy); conectarNoLeidos();
+    $('#main').innerHTML = barraOP() + barraNoLeidos(base) + chipsDes(base) + `<div class="stats">${stats}</div><div class="empty"><b>🎉</b>No tienes pendientes${filtroDes === 'todos' ? ' por hoy' : ' en este desarrollo'}.<br>Si te llegó un cliente por otro lado, dalo de alta en ➕ Nuevo.</div>`;
+    conectarStats(); conectarDes(pintarHoy); conectarNoLeidos(); conectarOP(pintarHoy);
     return;
   }
-  $('#main').innerHTML = barraNoLeidos(DATA.tareas) + chipsDes(DATA.tareas) + `<div class="stats">${stats}</div>` + t.map((x, i) => tarjeta(x, i)).join('');
-  conectarStats(); conectarDes(pintarHoy); conectarNoLeidos();
+  $('#main').innerHTML = barraOP() + barraNoLeidos(base) + chipsDes(base) + `<div class="stats">${stats}</div>` + t.map((x, i) => tarjeta(x, i)).join('');
+  conectarStats(); conectarDes(pintarHoy); conectarNoLeidos(); conectarOP(pintarHoy);
   t.forEach((x, i) => conectarTarjeta($('#t' + i), x));
 }
 
@@ -356,7 +381,7 @@ async function cargarClientes() {
 
 function pintarClientes() {
   const cuenta = {};
-  const porDes = CLIENTES.filter((c) => coincideDes(c.desarrollo));
+  const porDes = CLIENTES.filter((c) => pasaOP(c) && coincideDes(c.desarrollo));
   porDes.forEach((c) => cuenta[c.etapa] = (cuenta[c.etapa] || 0) + 1);
   $('#h1').textContent = 'Clientes';
   $('#sub').textContent = CLIENTES.length + ' en total';
@@ -364,10 +389,10 @@ function pintarClientes() {
   const tile = (k, nombre, n, color) => `<button data-f="${k}" class="tile ${k === 'todos' ? 'todos' : ''} ${filtro === k ? 'on' : ''} ${n ? '' : 'cero'}" style="--c:${color}"><b>${n}</b>${esc(nombre)}</button>`;
   const fs = tile('todos', 'Todos los clientes', porDes.length, '#0b3b40') + etapasOrdenadas().map((k) => tile(k, CONF.etapas[k].nombre, cuenta[k] || 0, CONF.etapas[k].color)).join('');
   if (filtro !== 'todos' && CONF.etapas[filtro]) { $('#h1').textContent = CONF.etapas[filtro].nombre; $('#sub').textContent = (cuenta[filtro] || 0) + ' cliente' + ((cuenta[filtro] || 0) === 1 ? '' : 's') + ' en esta etapa'; }
-  const delEtapa = CLIENTES.filter((c) => filtro === 'todos' || c.etapa === filtro);
+  const delEtapa = CLIENTES.filter((c) => pasaOP(c) && (filtro === 'todos' || c.etapa === filtro));
   // (las etiquetas de etapa de arriba ya cuentan solo el desarrollo elegido)
-  $('#main').innerHTML = `<div class="tiles">${fs}</div>${chipsDes(delEtapa)}<input id="q" placeholder="Buscar nombre o teléfono" style="margin-bottom:8px"><div id="lista"></div>`;
-  conectarDes(pintarClientes);
+  $('#main').innerHTML = `${barraOP()}<div class="tiles">${fs}</div>${chipsDes(delEtapa)}<input id="q" placeholder="Buscar nombre o teléfono" style="margin-bottom:8px"><div id="lista"></div>`;
+  conectarDes(pintarClientes); conectarOP(pintarClientes);
   document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filtro = b.dataset.f; pintarClientes(); window.scrollTo(0, 0); });
   $('#q').oninput = lista;
   lista();
@@ -375,7 +400,7 @@ function pintarClientes() {
 
 function lista() {
   const q = ($('#q').value || '').toLowerCase();
-  const ls = CLIENTES.filter((c) => (filtro === 'todos' || c.etapa === filtro) && coincideDes(c.desarrollo) && (!q || (c.nombre || '').toLowerCase().includes(q) || c.phone.includes(q.replace(/\D/g, '') || '~')));
+  const ls = CLIENTES.filter((c) => (filtro === 'todos' || c.etapa === filtro) && pasaOP(c) && coincideDes(c.desarrollo) && (!q || (c.nombre || '').toLowerCase().includes(q) || c.phone.includes(q.replace(/\D/g, '') || '~')));
   $('#lista').innerHTML = ls.slice(0, 200).map((c, i) => `<div class="card" id="c${i}">
     <div class="li"><div><div class="top"><span class="nm">${esc(c.nombre || telBonito(c.phone))}</span>${chip(c)}</div>
       <div class="meta">${esc(telBonito(c.phone))} · <select class="des-rapido" style="font-size:13px;padding:2px 4px;border:1px solid ${c.desarrollo ? '#cbd5e1' : '#f59e0b'};border-radius:6px;background:${c.desarrollo ? '#fff' : '#fffbeb'}"><option value="">🏘️ ${c.desarrollo ? 'Sin desarrollo' : 'Elegir desarrollo'}</option>${CONF.desarrollos.map((d) => `<option ${d === c.desarrollo ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>${c.fuente ? ' · ' + esc(c.fuente) : ''}</div>

@@ -160,7 +160,7 @@ function tareasDeHoy(clientes) {
       etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
       desarrollo: c.seg.desarrollo, notas: c.seg.notas, cita: c.seg.cita,
       credito: c.seg.credito || '', monto: c.seg.monto || '', estatus_credito: c.seg.estatus_credito || '', faltan: faltan(c),
-      enviado: listaEnvios(c),
+      enviado: listaEnvios(c), creado: c.created_at, de_anuncio: !!(c.referral || c.source === 'Facebook Ads'),
       anuncio: (c.referral && (c.referral.headline || c.referral.body)) || '',
       no_leido: (() => { const u = ultimo(c, 'cliente'); return !!u && ms(u.at) > ms(c.seg.visto_at); })(),
     };
@@ -201,7 +201,7 @@ function resumenCliente(c) {
     etapa_nombre: (ETAPAS[c.seg.etapa] || {}).nombre, color: (ETAPAS[c.seg.etapa] || {}).color,
     desarrollo: c.seg.desarrollo, credito: c.seg.credito || (c.perfil && c.perfil.credito) || '',
     monto: c.seg.monto, notas: c.seg.notas, cita: c.seg.cita, fuente: c.source,
-    estatus_credito: c.seg.estatus_credito || '', enviado: listaEnvios(c), docs: c.seg.docs || null, faltan: faltan(c), anuncio: c.anuncio, referral: c.referral || null,
+    estatus_credito: c.seg.estatus_credito || '', enviado: listaEnvios(c), de_anuncio: !!(c.referral || c.source === 'Facebook Ads'), docs: c.seg.docs || null, faltan: faltan(c), anuncio: c.anuncio, referral: c.referral || null,
     creado: c.created_at, desde: c.seg.desde, posponer_hasta: (c.seg.posponer_hasta && c.seg.posponer_hasta > hoy()) ? c.seg.posponer_hasta : '',
     siguiente: sig ? { titulo: sig.paso.titulo, vence: sig.vence } : null,
     ultimo: ult ? { rol: ult.rol, texto: ult.texto, at: ult.at } : null,
