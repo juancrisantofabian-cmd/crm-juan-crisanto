@@ -108,10 +108,25 @@ function filaEnvios(x) {
 }
 // Conversación guardada en la app, dentro de la tarjeta
 function filaChat() {
-  return `<details class="chatv" style="margin:6px 0"><summary class="small" style="cursor:pointer;color:#0b7a75;font-weight:600">💬 Ver conversación</summary><div class="chatbox" style="margin-top:6px;max-height:320px;overflow:auto;background:#efeae2;border-radius:10px;padding:8px"><div class="small">Cargando…</div></div></details>`;
+  return `<details class="chatv" style="margin:6px 0"><summary class="small" style="cursor:pointer;color:#0b7a75;font-weight:600">💬 Ver conversación</summary><div class="chatbox" style="margin-top:6px;max-height:320px;overflow:auto;background:#efeae2;border-radius:10px;padding:8px"><div class="small">Cargando…</div></div>
+    <div class="respbox" style="display:flex;gap:6px;margin-top:6px;align-items:flex-end"><textarea class="respin" placeholder="Escribe tu respuesta…" style="flex:1;min-height:44px;max-height:120px"></textarea><button class="btn p respok" style="padding:10px 14px">Enviar</button></div>
+    <div class="small" style="margin-top:3px;color:#64748b">Se manda por WhatsApp desde tu número. Solo dentro de las 24 h del último mensaje del cliente.</div></details>`;
 }
 function conectarChat(card, x) {
   const d = card.querySelector('.chatv'); if (!d) return;
+  const ok = d.querySelector('.respok'), inp = d.querySelector('.respin');
+  ok.onclick = async () => {
+    const t = inp.value.trim(); if (!t) return;
+    ok.disabled = true; ok.textContent = '…';
+    try {
+      await api(`/api/seguimiento/${x.phone}/responder`, { texto: t });
+      const box = d.querySelector('.chatbox');
+      box.insertAdjacentHTML('beforeend', `<div style="display:flex;justify-content:flex-end;margin:4px 0"><div style="max-width:82%;background:#d9fdd3;border-radius:8px;padding:6px 9px;font-size:14px;white-space:pre-wrap">${esc(t)}<div class="small" style="text-align:right;color:#64748b;font-size:11px">tú · ahora</div></div></div>`);
+      box.scrollTop = box.scrollHeight; inp.value = ''; toast('Enviado ✅');
+      x.no_leido = false;
+    } catch (e) { /* api() ya mostró el aviso */ }
+    ok.disabled = false; ok.textContent = 'Enviar';
+  };
   d.addEventListener('toggle', async () => {
     if (!d.open) return;
     const box = d.querySelector('.chatbox');

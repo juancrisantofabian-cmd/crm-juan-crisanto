@@ -460,6 +460,26 @@ module.exports = function montar(app, auth, store) {
     res.json({ mensajes: (c.historial || []).slice(-80).map((m) => ({ rol: m.rol, texto: String(m.texto || '').slice(0, 2000), at: m.at })) });
   });
 
+  // Responder desde la app: manda el texto por la API oficial de WhatsApp (dentro de las 24 h del último mensaje del cliente)
+  app.post('/api/seguimiento/:phone/responder', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    const texto = String((req.body && req.body.texto) || '').trim().slice(0, 3000);
+    if (!texto) return res.status(400).json({ error: 'Escribe el mensaje' });
+    if (!process.env.WHATSAPP_TOKEN || !process.env.PHONE_NUMBER_ID) return res.status(400).json({ error: 'Falta conectar WhatsApp en el servidor (WHATSAPP_TOKEN y PHONE_NUMBER_ID en Render). Mientras tanto usa "Abrir chat".' });
+    const u = ultimo(c, 'cliente');
+    if (!u || Date.now() - ms(u.at) > DIA) return res.status(400).json({ error: 'Pasaron más de 24 h desde su último mensaje: WhatsApp solo deja mandar una plantilla. Usa "Abrir chat" en WhatsApp.' });
+    const id = await require('./whatsapp').texto(c.phone, texto);
+    if (!id) return res.status(502).json({ error: 'WhatsApp no aceptó el mensaje (revisa el token en Render).' });
+    const ahora = new Date().toISOString();
+    c.historial.push({ rol: 'asesor', texto, at: ahora });
+    c.ids_enviados = c.ids_enviados || [];
+    if (typeof id === 'string') c.ids_enviados.push(id);
+    c.seg.contestado_at = ahora; c.seg.visto_at = ahora;
+    if (c.seg.etapa === 'nuevo' && !c.seg.hechos['nuevo:saludo']) c.seg.hechos['nuevo:saludo'] = ahora;
+    await store.save(c);
+    res.json({ ok: true, at: ahora });
+  });
+
   // Marca/desmarca lo que ya le enviaste: {clave:'fotos', valor:true}
   app.post('/api/seguimiento/:phone/enviado', auth, async (req, res) => {
     const c = await uno(req, res); if (!c) return;
