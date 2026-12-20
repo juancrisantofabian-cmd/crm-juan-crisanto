@@ -454,6 +454,12 @@ module.exports = function montar(app, auth, store) {
     res.json(resumenCliente(c));
   });
 
+  // Conversación guardada en la app (lo que entró por el webhook de Meta)
+  app.get('/api/seguimiento/:phone/chat', auth, async (req, res) => {
+    const c = await uno(req, res); if (!c) return;
+    res.json({ mensajes: (c.historial || []).slice(-80).map((m) => ({ rol: m.rol, texto: String(m.texto || '').slice(0, 2000), at: m.at })) });
+  });
+
   // Marca/desmarca lo que ya le enviaste: {clave:'fotos', valor:true}
   app.post('/api/seguimiento/:phone/enviado', auth, async (req, res) => {
     const c = await uno(req, res); if (!c) return;

@@ -106,6 +106,23 @@ function filaEnvios(x) {
   // Cerrado por defecto: solo se abre si quieres marcar algo. Si ya tiene marcas, se ve el resumen.
   return `<details class="envios" style="margin:6px 0"><summary class="small env-res" style="cursor:pointer;color:${e.length ? '#0b7a75' : '#64748b'};font-weight:${e.length ? '600' : '400'}">${esc(res)}</summary><div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px">${botones}</div></details>`;
 }
+// Conversación guardada en la app, dentro de la tarjeta
+function filaChat() {
+  return `<details class="chatv" style="margin:6px 0"><summary class="small" style="cursor:pointer;color:#0b7a75;font-weight:600">💬 Ver conversación</summary><div class="chatbox" style="margin-top:6px;max-height:320px;overflow:auto;background:#efeae2;border-radius:10px;padding:8px"><div class="small">Cargando…</div></div></details>`;
+}
+function conectarChat(card, x) {
+  const d = card.querySelector('.chatv'); if (!d) return;
+  d.addEventListener('toggle', async () => {
+    if (!d.open) return;
+    const box = d.querySelector('.chatbox');
+    try {
+      const r = await api(`/api/seguimiento/${x.phone}/chat`);
+      const ms = r.mensajes || [];
+      box.innerHTML = ms.length ? ms.map((m) => { const yo = m.rol !== 'cliente'; return `<div style="display:flex;justify-content:${yo ? 'flex-end' : 'flex-start'};margin:4px 0"><div style="max-width:82%;background:${yo ? '#d9fdd3' : '#fff'};border-radius:8px;padding:6px 9px;font-size:14px;white-space:pre-wrap">${esc(m.texto)}<div class="small" style="text-align:right;color:#64748b;font-size:11px">${yo ? (m.rol === 'bot' ? 'bot · ' : 'tú · ') : ''}${esc(hace(m.at))}</div></div></div>`; }).join('') : '<div class="small">Todavía no hay mensajes guardados de este cliente en la app.</div>';
+      box.scrollTop = box.scrollHeight;
+    } catch (e) { box.textContent = 'No se pudo cargar la conversación.'; }
+  });
+}
 function conectarEnvios(card, x) {
   card.querySelectorAll('[data-env]').forEach((b) => b.onclick = async () => {
     const k = b.dataset.env; const e = x.enviado || (x.enviado = []); const on = !e.includes(k);
@@ -195,7 +212,7 @@ function bloqueMas(x) {
 
 function conectarMas(card, x, recargar) {
   conectarPosponer(card, x, recargar);
-  conectarEnvios(card, x);
+  conectarEnvios(card, x); conectarChat(card, x);
   const dr = card.querySelector('.des-rapido');
   if (dr) dr.onchange = async () => { await api(`/api/seguimiento/${x.phone}/datos`, { desarrollo: dr.value }); toast(dr.value ? 'Desarrollo: ' + dr.value : 'Sin desarrollo'); recargar(); };
   card.querySelectorAll('[data-et]').forEach((b) => b.onclick = async () => {
@@ -320,6 +337,7 @@ function tarjeta(x, i) {
     ${x.anuncio ? `<div class="meta">📣 ${esc(x.anuncio)}</div>` : ''}
     ${(x.credito || x.monto || x.estatus_credito) ? `<div class="meta">💳 ${esc([x.credito, x.monto, x.estatus_credito].filter(Boolean).join(' · '))}</div>` : ''}
     ${x.faltan && x.faltan.length ? `<div class="meta">📄 Falta: ${esc(x.faltan.join(', '))}</div>` : ''}
+    ${filaChat()}
     ${filaEnvios(x)}`;
   if (x.kind === 'contestar') {
     return `<div class="card" id="t${i}">${cab}
@@ -425,6 +443,7 @@ function lista() {
       <div class="meta">${esc(telBonito(c.phone))} · <select class="des-rapido" style="font-size:13px;padding:2px 4px;border:1px solid ${c.desarrollo ? '#cbd5e1' : '#f59e0b'};border-radius:6px;background:${c.desarrollo ? '#fff' : '#fffbeb'}"><option value="">🏘️ ${c.desarrollo ? 'Sin desarrollo' : 'Elegir desarrollo'}</option>${CONF.desarrollos.map((d) => `<option ${d === c.desarrollo ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>${c.fuente ? ' · ' + esc(c.fuente) : ''}</div>
       ${(c.credito || c.monto || c.estatus_credito) ? `<div class="small">💳 ${esc([c.credito, c.monto, c.estatus_credito].filter(Boolean).join(' · '))}</div>` : ''}
       ${c.faltan && c.faltan.length ? `<div class="small">📄 Falta: ${esc(c.faltan.join(', '))}</div>` : ''}
+      ${filaChat()}
       ${filaEnvios(c)}
       ${c.posponer_hasta ? `<div class="small">💤 Descansa hasta ${esc(c.posponer_hasta)}</div>` : ''}
       ${c.siguiente ? `<div class="small">Siguiente: ${esc(c.siguiente.titulo)} (${esc(c.siguiente.vence)})</div>` : ''}
@@ -447,7 +466,7 @@ function lista() {
   ls.slice(0, 200).forEach((c, i) => {
     const el = $('#c' + i);
     conectarPosponer(el, c, cargarClientes);
-    conectarEnvios(el, c);
+    conectarEnvios(el, c); conectarChat(el, c);
     const dr = el.querySelector('.des-rapido');
     dr.onchange = async () => { await api(`/api/seguimiento/${c.phone}/datos`, { desarrollo: dr.value }); toast(dr.value ? 'Desarrollo: ' + dr.value : 'Sin desarrollo'); cargarClientes(); };
     el.querySelector('.f-et').onchange = (e) => el.querySelector('.f-citabox').style.display = e.target.value === 'cita' ? 'block' : 'none';
